@@ -66,6 +66,7 @@ v2에서 추가했습니다. 수집이 끝난 직후 `nodeids`에 수집된 전�
 - `phase`: `setup`, `call`, `teardown`
 - `outcome`: pytest report의 `passed`, `failed`, `skipped`
 - `wasxfail`: pytest가 제공하는 xfail 관련 사유. 없으면 `null`
+- `skip_reason`: skip 이유 문자열 또는 `null`(추가 필드, 선택 항목이라 스키마 번호 2와 플러그인 0.3.0은 그대로). `outcome`이 `skipped`이고 pytest의 `longrepr`가 `(경로, 줄, 메시지)` 튜플이면 메시지에서 앞의 `Skipped: `를 뗀 값입니다. 마커 skip·skipif·`collection_modifyitems`로 붙인 skip은 `setup` 단계, 실행 중 `pytest.skip()`은 `call` 단계 report에서 옵니다. 이유를 주지 않으면 pytest의 기본 문구(마커 skip은 `unconditional skip`, `pytest.skip()`은 `Skipped`)가 그대로 담깁니다. 그 밖의 report는 `null`이고, xfail의 이유는 이 필드가 아니라 `wasxfail`로 전달합니다. 이전 이벤트에는 이 필드가 없으며 `null`로 취급합니다.
 - `strict_xpass`: 엄격한 XPASS 여부. 기존 v1 이벤트에는 이 필드가 없을 수 있습니다. 집계기는 이 필드가 있든 없든 pytest처럼 실패(`failed`)로 셉니다(아래 "결과 집계").
 - `duration`: 해당 단계 소요 시간(초)
 - `location`: 테스트 정의 위치 `{path, line}`
@@ -109,6 +110,8 @@ pytest가 `KeyboardInterrupt`를 감지한 경우 기록하며 v2는 `reason: "k
 `counts`에는 테스트 상태별 수와 함께 `not_run`(미실행)이 들어갑니다. 수집됐지만 setup·call·teardown 어느 단계도 보고되지 않은 테스트 수이며, 중지(Ctrl+C)나 `-x`처럼 도중에 끝난 실행에서 수집 수와 합계가 맞지 않는 이유를 보여 줍니다. 한 단계라도 보고된 테스트는 `incomplete`로 세므로 둘은 겹치지 않습니다. 해당 nodeid는 최상위 `not_run` 목록에 수집 순서대로 담깁니다. `session_collected`가 없는 이전 이벤트는 `session_finish.collected`와의 차이로 수만 세고 목록은 비워 둡니다. `-x`, `--maxfail`처럼 실패 때문에 pytest가 스스로 멈춘 실행은 미실행이 남아 있어도 `state: completed`, `verdict: failed`입니다. 조건은 `session_finish`가 있고, 중단(`interrupted`)·수집 오류가 아니며, `exit_code`가 1이고, 실패(`failed`, 엄격한 xpass 포함) 또는 오류(`error`)가 1건 이상인 경우입니다. 이때도 `counts.not_run`과 `not_run` 목록은 그대로 담깁니다. 실패·오류 없이 미실행만 남은 실행, 일부 단계만 보고된 테스트(`counts.incomplete`)가 있는 실행은 실패가 있더라도 `incomplete`입니다. Ctrl+C 중단은 미실행 여부와 관계없이 `interrupted`입니다.
 
 `args`(9단계)는 `session_start`의 `args`(pytest 명령줄 인수 문자열 목록)를 그대로 옮긴 값입니다. 키 이름은 이벤트 필드와 같게 했습니다(`env`와 같은 방식). 환경 비교가 환경마다 실행 조건(`-k`, 경로 지정 등)이 같은지 보는 데 씁니다. 명령줄에 준 인수만 담기며 설정 파일의 `addopts`는 들어가지 않습니다. 이벤트에 `args`가 없는 옛 파일(v1 등), 목록이 아니거나 문자열이 아닌 원소가 섞인 값은 `null`입니다. 인수 없이 실행한 것은 `[]`로 `null`과 구분합니다. 이벤트가 없는 `waiting` 결과도 `args: null`을 담습니다. 형식이 틀린 `args`는 판정에 쓰지 않는 참고 정보라 집계 오류로 만들지 않습니다. 플러그인 버전은 0.3.0 그대로입니다(이벤트 형식은 바뀌지 않았고, editable 설치는 바로 반영됩니다. 이 키가 없는 집계 결과는 `null`과 같은 "알 수 없음"으로 읽으면 됩니다).
+
+`tests[]` 항목에는 `reason`(문자열 또는 `null`)이 있어 앱이 "확인 필요" 원인 테스트를 이유와 함께 보여 줄 수 있습니다. `status`가 `skipped`이면 단계 순서(`setup`, `call`, `teardown`)로 처음 나오는 `null`이 아닌 `skip_reason`입니다. `xfailed`·`xpassed`이면 판정에 쓴 report의 `wasxfail`이고, pytest 버전에 따라 앞에 붙는 `reason: `은 뗍니다(실측: pytest 8.3.5는 실행 중 `pytest.xfail("이유")`의 `wasxfail`이 `reason: 이유`, 8.4.2와 9.2.0은 `이유`이며 마커 `xfail(reason=...)`과 xpass는 세 버전 모두 접두어가 없습니다). 이유가 빈 문자열이면 `null`입니다. 그 밖의 `status`(엄격한 xpass로 `failed`가 된 것 포함)와 `skip_reason`이 없는 이전 이벤트는 `null`입니다. 키가 추가된 것뿐이라 이 키가 없는 집계 결과는 `null`과 같은 "이유 없음"으로 읽으면 됩니다.
 
 ```json
 {"state": "completed", "verdict": "failed", "args": ["examples/multi_env_demo"], "counts": {"passed": 5, "failed": 1, "...": 0}}

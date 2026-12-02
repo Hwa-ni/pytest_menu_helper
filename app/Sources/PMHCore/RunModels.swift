@@ -3,6 +3,7 @@
 // 결과 문구(예: "실패 · 통과 1 · 실패 1")도 여기서 만든다. 화면(AppKit)은 이 문구를 그대로 보여 주기만 한다.
 // 5단계부터 집계기 JSON의 테스트 목록(tests), 미실행 목록(not_run), 수집 오류(collection_errors)도 디코드한다.
 // 화면이 쓰는 값(건수, 실패 목록, 링 값)은 ResultPresentation.swift가 이 값들로 만든다.
+// 2026-12-02: tests[]의 reason(skip·xfail·xpass 이유)도 읽는다. 팝오버의 "확인이 필요한 테스트" 절이 쓴다.
 
 import Foundation
 
@@ -74,14 +75,19 @@ public struct TestResult: Equatable, Decodable {
     public var status: String
     /// 단계 이름("setup"/"call"/"teardown") → 그 단계 이벤트. 보고되지 않은 단계는 키가 없다.
     public var phases: [String: PhaseReport]
+    /// skip 이유(status "skipped", "Skipped: " 접두어를 뗀 것) 또는 xfail 이유(status "xfailed"·"xpassed").
+    /// 그 밖의 상태는 nil. 2026-12-02 이전 집계 결과에는 키가 없어 nil이다(docs/EVENTS.md).
+    public var reason: String?
 
     /// 단계 이름을 실행 순서대로 둔 목록. 실패 정보를 이 순서로 보여 주기 위해 쓴다.
     public static let phaseOrder = ["setup", "call", "teardown"]
 
-    enum CodingKeys: String, CodingKey { case nodeid, occurrence, status, phases }
+    enum CodingKeys: String, CodingKey { case nodeid, occurrence, status, phases, reason }
 
-    public init(nodeid: String, occurrence: Int = 1, status: String, phases: [String: PhaseReport] = [:]) {
+    public init(nodeid: String, occurrence: Int = 1, status: String, phases: [String: PhaseReport] = [:],
+                reason: String? = nil) {
         self.nodeid = nodeid; self.occurrence = occurrence; self.status = status; self.phases = phases
+        self.reason = reason
     }
 
     /// occurrence와 phases는 없어도 받아들인다. 필수는 nodeid와 status뿐이다.
@@ -92,6 +98,9 @@ public struct TestResult: Equatable, Decodable {
         status = try c.decode(String.self, forKey: .status)
         occurrence = try c.decodeIfPresent(Int.self, forKey: .occurrence) ?? 1
         phases = try c.decodeIfPresent([String: PhaseReport].self, forKey: .phases) ?? [:]
+        // reason은 보여 주기만 하는 참고 정보라, 키가 없거나(예전 결과) 문자열이 아니어도 nil로 두고 넘어간다.
+        // try?를 빼면 이유 하나의 모양 때문에 결과 전체가 "집계 결과를 해석하지 못했습니다"가 된다(args와 같은 규칙).
+        reason = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
     }
 
     /// 테스트 정의 위치. 어느 단계에서든 먼저 보이는 값을 쓴다(단계마다 같은 값이 들어 있다).

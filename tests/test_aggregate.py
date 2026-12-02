@@ -356,3 +356,141 @@ def test_cli_json_includes_args(tmp_path):
                             capture_output=True, text=True, timeout=30, check=True)
     summary = json.loads(output.stdout)
     assert summary['args'] == events[0]['args'] and '-q' in summary['args']
+
+
+# --- tests[].reason: skip 이유와 xfail·xpass 이유(앱이 "확인 필요" 원인을 이유와 함께 보여 주는 데 쓴다) ---
+
+def reasons_by_name(summary):
+    """집계 결과를 {테스트 함수 이름: (status, reason)}로 바꿔 비교하기 쉽게 한다."""
+    return {test['nodeid'].split('::')[-1]: (test['status'], test['reason']) for test in summary['tests']}
+
+
+def test_reason_for_skip_and_xfail_from_real_run(tmp_path):
+    """마커 skip, 실행 중 skip, skipif, xfail, 실행 중 xfail, 비엄격 xpass의 이유가 실제 pytest 실행에서 나온다.
+
+    실행 중 pytest.xfail()의 wasxfail은 pytest 8.3.5에서 "reason: 이유"로 오고 8.4 이상은 이유만 오므로,
+    버전과 상관없이 같은 값이 나오는지(접두어를 떼는지)도 여기서 함께 본다.
+    strict xpass는 status가 failed라서 이유가 null이어야 한다.
+    """
+    result, events = run_case(tmp_path, '''import pytest
+
+@pytest.mark.skip(reason="마커 이유 한글")
+def test_marker_skip(): pass
+
+@pytest.mark.skip
+def test_marker_skip_no_reason(): pass
+
+def test_runtime_skip(): pytest.skip("실행 중 이유")
+
+@pytest.mark.skipif(True, reason="조건 이유")
+def test_skipif(): pass
+
+@pytest.mark.xfail(reason="알려진 실패")
+def test_xfail(): assert False
+
+@pytest.mark.xfail
+def test_xfail_no_reason(): assert False
+
+def test_runtime_xfail(): pytest.xfail("실행 중 xfail 이유")
+
+def test_runtime_xfail_no_reason(): pytest.xfail()
+
+@pytest.mark.xfail(reason="예상 밖 통과")
+def test_xpass(): pass
+
+@pytest.mark.xfail
+def test_xpass_no_reason(): pass
+
+@pytest.mark.xfail(reason="엄격", strict=True)
+def test_strict_xpass(): pass
+
+def test_plain_pass(): pass
+''')
+    assert result.returncode == 1  # strict xpass 1건이 실패로 센다
+    got = reasons_by_name(aggregate(events))
+    assert got['test_marker_skip'] == ('skipped', '마커 이유 한글')
+    # 이유 없는 마커 skip은 pytest가 기본 문구를 준다. 그대로 전달한다(접두어는 없다).
+    assert got['test_marker_skip_no_reason'] == ('skipped', 'unconditional skip')
+    assert got['test_runtime_skip'] == ('skipped', '실행 중 이유')
+    assert got['test_skipif'] == ('skipped', '조건 이유')
+    assert got['test_xfail'] == ('xfailed', '알려진 실패')
+    assert got['test_xfail_no_reason'] == ('xfailed', None)
+    assert got['test_runtime_xfail'] == ('xfailed', '실행 중 xfail 이유')
+    assert got['test_runtime_xfail_no_reason'] == ('xfailed', None)
+    assert got['test_xpass'] == ('xpassed', '예상 밖 통과')
+    assert got['test_xpass_no_reason'] == ('xpassed', None)
+    assert got['test_strict_xpass'] == ('failed', None)
+    assert got['test_plain_pass'] == ('passed', None)
+    # 플러그인은 skip 이유를 이벤트에 선택 필드로 기록한다. skip이 아닌 report는 null이다.
+    skip_events = {e['nodeid'].split('::')[-1]: e for e in events
+                   if e['event'] == 'test_report' and e['outcome'] == 'skipped' and e['phase'] in ('setup', 'call')}
+    assert skip_events['test_marker_skip']['skip_reason'] == '마커 이유 한글'
+    assert skip_events['test_marker_skip']['phase'] == 'setup'
+    assert skip_events['test_runtime_skip']['skip_reason'] == '실행 중 이유'
+    assert skip_events['test_runtime_skip']['phase'] == 'call'
+    assert all(e['skip_reason'] is None for e in events
+               if e['event'] == 'test_report' and e['outcome'] != 'skipped')
+    # 실행 중 xfail은 outcome이 skipped여도 skip 이유가 아니라 wasxfail로 전달한다.
+    assert skip_events['test_runtime_xfail']['skip_reason'] is None
+
+
+def test_reason_for_skip_added_by_collection_modifyitems(tmp_path):
+    """conftest의 pytest_collection_modifyitems가 붙인 skip(실제 DB가 필요한 e2e를 환경변수로 막는 흔한 방식)의 이유가 그대로 나온다."""
+    (tmp_path / 'conftest.py').write_text('''import pytest
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        if "e2e" in item.name:
+            item.add_marker(pytest.mark.skip(reason="E2E=1 이 아니어서 실제 DB e2e 테스트를 건너뜁니다."))
+''', encoding='utf-8')
+    result, events = run_case(tmp_path, 'def test_e2e_flow(): pass\ndef test_unit(): pass\n')
+    assert result.returncode == 0
+    got = reasons_by_name(aggregate(events))
+    assert got['test_e2e_flow'] == ('skipped', 'E2E=1 이 아니어서 실제 DB e2e 테스트를 건너뜁니다.')
+    assert got['test_unit'] == ('passed', None)
+
+
+def make_run(*reports):
+    """session_start + 주어진 test_report들 + session_finish로 손으로 만든 이벤트 목록을 돌려준다."""
+    base = {'schema_version': 2, 'run_id': 'r', 'project_root': '/p'}
+    rows = [dict(base, event='session_start')]
+    rows += [dict(base, event='test_report', nodeid='t.py::test_a', occurrence=1, **report) for report in reports]
+    rows.append(dict(base, event='session_finish', exit_code=0, collected=1))
+    return rows
+
+
+def test_skip_reason_takes_first_non_null_in_phase_order():
+    """setup의 이유가 있으면 call·teardown보다 우선하고, 앞 단계가 null이면 다음 단계 이유를 쓴다."""
+    def phase(name, outcome, reason):
+        return {'phase': name, 'outcome': outcome, 'wasxfail': None, 'skip_reason': reason}
+    both = make_run(phase('setup', 'skipped', '셋업 이유'), phase('call', 'skipped', '호출 이유'),
+                    phase('teardown', 'passed', None))
+    assert aggregate(both)['tests'][0]['reason'] == '셋업 이유'
+    later = make_run(phase('setup', 'passed', None), phase('call', 'skipped', '호출 이유'),
+                     phase('teardown', 'passed', None))
+    assert aggregate(later)['tests'][0]['reason'] == '호출 이유'
+    # 이유가 전혀 없는 skip은 status는 skipped, reason은 null이다.
+    none = make_run(phase('setup', 'skipped', None), phase('call', 'passed', None), phase('teardown', 'passed', None))
+    test = aggregate(none)['tests'][0]
+    assert (test['status'], test['reason']) == ('skipped', None)
+
+
+def test_old_events_without_skip_reason_have_null_reason():
+    """skip_reason 키가 없는 예전 이벤트는 오류 없이 reason이 null이다. xfail은 wasxfail에서 얻는다."""
+    skipped = make_run({'phase': 'setup', 'outcome': 'skipped', 'wasxfail': None},
+                       {'phase': 'call', 'outcome': 'passed', 'wasxfail': None},
+                       {'phase': 'teardown', 'outcome': 'passed', 'wasxfail': None})
+    test = aggregate(skipped)['tests'][0]
+    assert (test['status'], test['reason']) == ('skipped', None)
+    # wasxfail 값 정리: "reason: " 접두어(pytest 8.3.x)는 떼고, 빈 문자열은 null로 둔다.
+    for wasxfail, expected in [('known', 'known'), ('reason: 이유', '이유'), ('reason: ', None), ('', None)]:
+        xfailed = make_run({'phase': 'setup', 'outcome': 'passed', 'wasxfail': None},
+                           {'phase': 'call', 'outcome': 'skipped', 'wasxfail': wasxfail},
+                           {'phase': 'teardown', 'outcome': 'passed', 'wasxfail': None})
+        test = aggregate(xfailed)['tests'][0]
+        assert (test['status'], test['reason']) == ('xfailed', expected)
+    xpassed = make_run({'phase': 'setup', 'outcome': 'passed', 'wasxfail': None},
+                       {'phase': 'call', 'outcome': 'passed', 'wasxfail': 'reason: 통과'},
+                       {'phase': 'teardown', 'outcome': 'passed', 'wasxfail': None})
+    test = aggregate(xpassed)['tests'][0]
+    assert (test['status'], test['reason']) == ('xpassed', '통과')

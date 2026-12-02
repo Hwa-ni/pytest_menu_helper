@@ -12,6 +12,8 @@
 // 행 문구는 "터미널 실행 중 3/5", 끝나면 "실패 1 · 터미널". 앱 실행과 터미널 실행 중 나중에 끝난 것이 마지막 결과다
 // (RunSnapshot.merged). 터미널 실행은 앱이 제어하지 않으므로 ■가 없고 ▶는 켜 둔다.
 // 등록하지 않은 Python으로 돌린 실행은 결과를 숨기고 팝오버 위 안내 한 줄(terminalNotice)만 보인다.
+// 2026-12-02(사용자 요청 "확인 필요라고만 나오고 아래에 아무것도 없다"): 상세의 실패 목록 아래 "확인이 필요한 테스트 N" 절.
+// skip·xfail·비엄격 xpass 테스트를 (상태, 이유)별 그룹으로 묶는다(AttentionGroup, attentionGroups). 판정과 관계없이 채운다.
 
 import Foundation
 
@@ -87,6 +89,39 @@ public struct FailureEntry: Equatable, Identifiable {
     public var sections: [FailureSection]
 }
 
+/// "확인이 필요한 테스트" 절의 한 그룹. 같은 상태(skip·xfail·xpass)와 같은 이유를 가진 테스트를 한 줄로 묶는다.
+/// 화면은 summary를 한 줄로 그리고, 누르면 shownTitles와 moreText를 펼친다. 값은 attentionGroups가 만든다.
+public struct AttentionGroup: Equatable, Identifiable {
+    /// 상세 안에서 유일한 값. "상태=이유", 이유가 없으면 "상태#none".
+    /// 이유 없음과 빈 이유를 다른 기호로 나누지 않으면 같은 그룹이 두 번 생길 때 id가 겹칠 수 있어 구분 기호를 다르게 둔다
+    /// (실제로는 빈 이유를 nil로 바꾸므로 "상태=" 꼴은 생기지 않는다).
+    public var id: String
+    /// 집계기 status 값(skipped, xfailed, xpassed).
+    public var status: String
+    /// 세부 건수와 같은 표기(skip, xfail, xpass).
+    public var statusLabel: String
+    /// 세부 건수의 같은 항목과 같은 색 분류(.attention).
+    public var tone: StatusTone
+    /// 집계기가 준 이유. 없거나 빈 문자열이면 nil.
+    public var reason: String?
+    /// 화면에 보일 이유. reason이 nil이면 "이유 기록 없음".
+    public var reasonText: String
+    /// 그룹에 든 테스트 이름 전체(집계기가 준 순서, 반복 실행이면 "(2번째)"를 붙인다).
+    public var titles: [String]
+    /// 그룹 줄 문구: "<상태 라벨> <건수> · <이유>".
+    public var summary: String
+
+    /// 그룹에 든 테스트 수.
+    public var count: Int { titles.count }
+    /// 펼쳤을 때 실제로 그릴 이름(최대 ResultPresentation.attentionMaxShown개). 수천 건을 한 번에 그리면 팝오버가 느려진다.
+    public var shownTitles: [String] { Array(titles.prefix(ResultPresentation.attentionMaxShown)) }
+    /// 그리지 않은 이름이 있으면 "N건 더 있음", 없으면 nil.
+    public var moreText: String? {
+        let hidden = titles.count - ResultPresentation.attentionMaxShown
+        return hidden > 0 ? "\(hidden)건 더 있음" : nil
+    }
+}
+
 /// 선택한 환경의 상세(링 3개, 세부 건수, 실패 목록).
 public struct EnvDetailModel: Equatable {
     public var envID: String
@@ -109,6 +144,15 @@ public struct EnvDetailModel: Equatable {
     /// 상세 맨 위 환경 정보 줄(Python 경로, pytest·FastAPI·플러그인 버전). build가 채운다.
     /// detail()만 부르면 비어 있다(그 함수는 환경 등록 정보를 받지 않기 때문이다).
     public var info: [String] = []
+    /// 실패 목록 아래 "확인이 필요한 테스트" 절의 그룹(xpass, xfail, skip 순). 해당 테스트가 없으면 비어 있고 절을 숨긴다.
+    /// 끝난 실행(집계 결과가 있는 경우)에서만 채운다. 실행 중·미완료에는 테스트별 결과가 없다.
+    public var attentionGroups: [AttentionGroup] = []
+
+    /// 절 제목 "확인이 필요한 테스트 N". N은 그룹에 든 테스트 수의 합(skipped + xfailed + xpassed). 그룹이 없으면 nil.
+    public var attentionTitle: String? {
+        let total = attentionGroups.reduce(0) { $0 + $1.count }
+        return total > 0 ? "확인이 필요한 테스트 \(total)" : nil
+    }
 }
 
 /// 환경 행 오른쪽 버튼.
@@ -476,6 +520,55 @@ public enum ResultPresentation {
         return entries
     }
 
+    // MARK: 확인이 필요한 테스트
+
+    /// 그룹 하나를 펼쳤을 때 그리는 최대 테스트 이름 수. 넘으면 "N건 더 있음" 한 줄로 줄인다(환경 비교의 maxRows와 같은 값).
+    public static let attentionMaxShown = 50
+
+    /// 이유가 없을 때 그룹 줄에 쓰는 문구.
+    public static let attentionNoReasonText = "이유 기록 없음"
+
+    /// 그룹으로 묶을 상태의 화면 순서. xpass를 맨 앞에 두는 이유: 실패할 줄 알았는데 통과한 것이라 표시를 지워야 할
+    /// 가능성이 가장 크다. 그다음 xfail(알려진 문제), skip 순.
+    static let attentionStatusOrder = ["xpassed", "xfailed", "skipped"]
+
+    /// skip·xfail·비엄격 xpass 테스트를 (상태, 이유)별 그룹으로 묶는다.
+    /// - Parameter summary: 집계기 결과. tests[]의 status와 reason만 본다(판정은 다시 하지 않는다).
+    ///   엄격한 xpass는 집계기가 status "failed"로 주므로 실패 목록에 있고 여기에는 들어오지 않는다.
+    /// - Returns: xpass, xfail, skip 순. 같은 상태 안에서는 건수가 많은 그룹 먼저, 같으면 이유 문구 순.
+    ///   해당 테스트가 없으면 빈 배열(화면이 절을 숨긴다).
+    /// 이유가 nil이거나 공백뿐이면 "이유 기록 없음" 그룹에 넣는다. 빈 문자열을 따로 두면 "skip 3 · " 같은 빈 줄이 생긴다.
+    /// 이유 비교는 문자열 그대로 한다(앞뒤 공백만 뗀다). 대소문자나 숫자가 다른 이유를 합치면 다른 원인이 한 줄로 섞인다.
+    public static func attentionGroups(_ summary: RunSummary) -> [AttentionGroup] {
+        // 그룹 키 → (이유, 이름 목록). 첫 등장 순서는 정렬로 다시 정하므로 따로 기억하지 않는다.
+        var buckets: [String: (status: String, reason: String?, titles: [String])] = [:]
+        for test in summary.tests where attentionStatusOrder.contains(test.status) {
+            let trimmed = test.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reason = (trimmed?.isEmpty ?? true) ? nil : trimmed
+            let key = reason.map { "\(test.status)=\($0)" } ?? "\(test.status)#none"
+            // 실패 목록과 같은 이름 규칙. 반복 실행에서 같은 nodeid가 여러 번 나와도 어느 회차인지 알 수 있게 한다.
+            let title = test.occurrence > 1 ? "\(test.nodeid) (\(test.occurrence)번째)" : test.nodeid
+            buckets[key, default: (test.status, reason, [])].titles.append(title)
+        }
+        let groups = buckets.map { key, value -> AttentionGroup in
+            // 라벨과 색은 세부 건수(countOrder)에서 가져온다. 따로 적으면 두 곳의 표기가 어긋날 수 있다.
+            let meta = countOrder.first { $0.key == value.status }
+            let label = meta?.label ?? value.status
+            let reasonText = value.reason ?? attentionNoReasonText
+            return AttentionGroup(id: key, status: value.status, statusLabel: label, tone: meta?.tone ?? .attention,
+                                  reason: value.reason, reasonText: reasonText, titles: value.titles,
+                                  summary: "\(label) \(value.titles.count) · \(reasonText)")
+        }
+        return groups.sorted { a, b in
+            let ra = attentionStatusOrder.firstIndex(of: a.status) ?? attentionStatusOrder.count
+            let rb = attentionStatusOrder.firstIndex(of: b.status) ?? attentionStatusOrder.count
+            if ra != rb { return ra < rb }
+            if a.count != b.count { return a.count > b.count }
+            // 마지막으로 id까지 비교해 순서를 완전히 고정한다(딕셔너리 순회 순서는 실행마다 달라질 수 있다).
+            return (a.reasonText, a.id) < (b.reasonText, b.id)
+        }
+    }
+
     // MARK: 상세
 
     /// 선택한 환경의 상세를 만든다.
@@ -541,6 +634,8 @@ public enum ResultPresentation {
                 model.passRing = passRing(passed: s.counts["passed"] ?? 0, total: total)
                 model.counts = countItems(s.counts)
                 model.failures = failureEntries(s)
+                // 판정과 관계없이 채운다. 실패가 있는 실행에서도 skip·xfail이 함께 있으면 실패 목록 아래에 보인다.
+                model.attentionGroups = attentionGroups(s)
                 if let n = s.counts["not_run"], n > 0 {
                     model.notes.append("미실행 \(n)건: 중지나 -x 등으로 시작하지 못한 테스트입니다.")
                 }

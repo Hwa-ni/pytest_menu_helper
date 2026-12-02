@@ -238,6 +238,36 @@ class _Collector:
             "detail": str(representation),
         }
 
+    @staticmethod
+    def _skip_reason(report: Any) -> str | None:
+        """skipped report에서 사람이 읽을 skip 이유를 꺼낸다.
+
+        매개변수:
+            report: pytest TestReport.
+        반환값:
+            outcome이 "skipped"이고 longrepr가 (경로, 줄, 메시지) 형태이면 메시지에서 앞의
+            "Skipped: "를 뗀 문자열. 그 밖에는 None. 이유가 빈 문자열이면 None으로 둔다.
+        실패하지 않는다: 예상과 다른 모양이면 None을 돌려줄 뿐 예외를 내지 않는다
+        (이유 기록 때문에 테스트 이벤트 기록 전체가 끊기면 안 된다).
+        왜 접두어를 떼는가: 마커 skip(setup 단계)은 pytest가 longrepr 메시지를 이유 그대로 두지만,
+        실행 중 pytest.skip()(call 단계)은 "Skipped: 이유"로 내려온다. 접두어를 두면 같은 이유가
+        단계에 따라 다르게 보이므로 앱 화면에는 이유만 남긴다.
+        xfail 이유는 이 함수가 아니라 wasxfail 필드에서 얻는다. 실행 중 pytest.xfail()은 outcome이
+        skipped로 오지만 longrepr가 (경로, 줄, 메시지) 튜플이 아니라서 아래 형식 검사에서 None이 된다.
+        """
+        if report.outcome != "skipped":
+            return None
+        representation = report.longrepr
+        # 튜플이 아니거나 원소가 3개가 아니면 알 수 없는 형식이므로 이유를 짐작하지 않는다.
+        if not isinstance(representation, tuple) or len(representation) != 3:
+            return None
+        message = representation[2]
+        if not isinstance(message, str):
+            return None
+        if message.startswith("Skipped: "):
+            message = message[len("Skipped: "):]
+        return message or None
+
     def pytest_sessionstart(self, session: pytest.Session) -> None:
         self._write(
             "session_start", env=_environment(self.env_id),
@@ -275,6 +305,8 @@ class _Collector:
             "test_report", nodeid=report.nodeid, occurrence=self.occurrences.get(report.nodeid, 1), phase=report.when,
             outcome=report.outcome, wasxfail=getattr(report, "wasxfail", None),
             strict_xpass=getattr(report, "menu_strict_xpass", False),
+            # skip_reason: 선택 필드(스키마·플러그인 버전은 그대로). skip이 아니면 null.
+            skip_reason=self._skip_reason(report),
             duration=report.duration,
             location={"path": self._absolute(path), "line": line + 1 if line is not None else None},
             failure=self._failure(report),

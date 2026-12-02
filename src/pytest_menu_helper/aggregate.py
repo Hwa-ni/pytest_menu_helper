@@ -65,6 +65,51 @@ def _start_args(start: dict[str, Any]) -> list[str] | None:
     return None
 
 
+def _clean_reason(value: Any) -> str | None:
+    """이벤트에서 꺼낸 이유 값을 화면에 보일 문자열로 다듬는다.
+
+    매개변수:
+        value: skip_reason 또는 wasxfail 값. 문자열이 아니면(없음, 숫자 등) 이유가 없는 것으로 본다.
+    반환값:
+        비어 있지 않은 문자열이면 그 값, 아니면 None.
+    wasxfail 값을 문자열로만 받는 이유: pytest는 항상 문자열(빈 문자열 포함)을 주지만,
+    손으로 만든 이벤트나 알 수 없는 형식 때문에 집계 전체가 실패하면 안 된다.
+    """
+    if isinstance(value, str) and value:
+        return value
+    return None
+
+
+def _xfail_reason(value: Any) -> str | None:
+    """wasxfail 값에서 xfail 이유를 구한다.
+
+    pytest 버전에 따라 이유 앞에 "reason: "이 붙는다. 실측: pytest 8.3.5에서 실행 중
+    pytest.xfail("이유")의 wasxfail은 "reason: 이유"이고 이유 없이 부르면 "reason: "이다.
+    pytest 8.4.2와 9.2.0은 접두어 없이 "이유"와 ""를 준다. 마커 xfail(reason=...)과 xpass는
+    세 버전 모두 접두어가 없다. 그래서 앞의 "reason: "을 한 번만 뗀다.
+    이유가 없는 xfail은 빈 문자열(또는 "reason: ")이라 None이 된다. 접두어를 떼지 않으면
+    같은 이유가 pytest 버전에 따라 다르게 보인다.
+    """
+    text = _clean_reason(value)
+    if text is not None and text.startswith("reason: "):
+        text = text[len("reason: "):]
+    return text or None
+
+
+def _skip_reason(reports: Iterable[dict[str, Any] | None]) -> str | None:
+    """setup, call, teardown 순서로 처음 나오는 null 아닌 skip_reason을 돌려준다.
+
+    매개변수:
+        reports: 단계 순서대로 나열한 test_report 이벤트들(없는 단계는 None).
+    skip_reason 키가 없는 예전 이벤트는 None으로 취급해 오류 없이 지나간다.
+    """
+    for report in reports:
+        reason = _clean_reason(report.get("skip_reason")) if report else None
+        if reason is not None:
+            return reason
+    return None
+
+
 def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False) -> dict[str, Any]:
     """한 실행의 이벤트를 집계한다. 미완료 실행은 호출자가 프로세스 상태를 전달한다."""
     rows = list(events)
@@ -119,6 +164,8 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
 
     tests = []
     for (node, occurrence), phases in reports.items():
+        # reason: 앱이 "확인 필요" 원인을 이유와 함께 보여 주는 데 쓰는 선택 값(skipped, xfailed, xpassed만).
+        reason = None
         setup, call, teardown = (phases.get(k) for k in ("setup", "call", "teardown"))
         phase_error = any(r and r["outcome"] == "failed" for r in (setup, teardown))
         if setup is None or teardown is None:
@@ -140,13 +187,17 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
         elif any(r and r.get("wasxfail") is not None for r in (setup, call, teardown)):
             xreport = next(r for r in (setup, call, teardown) if r and r.get("wasxfail") is not None)
             status = "xpassed" if xreport["outcome"] == "passed" else "xfailed"
+            # 이유는 판정에 쓴 바로 그 report의 wasxfail에서 얻는다(새 필드를 만들지 않는다).
+            reason = _xfail_reason(xreport.get("wasxfail"))
         elif any(r and r["outcome"] == "skipped" for r in (setup, call, teardown)):
             status = "skipped"
+            reason = _skip_reason((setup, call, teardown))
         elif setup and call and teardown and all(r["outcome"] == "passed" for r in (setup, call, teardown)):
             status = "passed"
         else:
             status = "incomplete"
-        tests.append({"nodeid": node, "occurrence": occurrence, "status": status, "phases": phases})
+        tests.append({"nodeid": node, "occurrence": occurrence, "status": status, "reason": reason,
+                      "phases": phases})
     counts = dict.fromkeys(COUNT_KEYS, 0)
     counts.update(Counter(test["status"] for test in tests))
     counts["not_run"], not_run = _not_run(collected_nodeids, finish, {node for node, _ in reports})

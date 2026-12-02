@@ -6,6 +6,8 @@
 // 8단계: 맨 아래 [완료 알림] 토글과 권한 거부 안내 줄·[설정 열기], 프로젝트 폴더가 없을 때의 오류 줄과 [폴더 다시 지정].
 // 9단계: 프로젝트 줄 [모두 실행]/[모두 중지], 환경별 ▶·■(서로 독립, 차례 기다림 행은 회색·진행 바 없음·■는 대기 취소),
 // 선택한 환경 상세 아래 "환경 비교" 절(결과가 다른 테스트 먼저, 같은 테스트는 "모두 같음 N건" 한 줄로 접음).
+// 2026-12-02: 상세의 실패 목록 아래 "확인이 필요한 테스트 N" 절(AttentionListView). skip·xfail·비엄격 xpass를
+// (상태, 이유)별 한 줄로 묶어 접어 두고, 누르면 그 그룹의 테스트 이름을 펼친다. 그룹 값은 ResultPresentation.attentionGroups.
 // 입력: PopoverViewModel이 들고 있는 PopoverState(PMHCore의 ResultPresentation이 만든 값)와
 // 화면 안 상태(환경 추가 폼, 제거 확인, 펼친 실패 항목, 알림 문장).
 // 출력: 사용자 동작을 뷰 모델의 콜백으로 넘긴다. 등록 파일 저장·검사·파일 선택 창은 AppDelegate가 한다.
@@ -44,6 +46,9 @@ final class PopoverViewModel: ObservableObject {
     @Published private(set) var notificationsEnabled = true
     /// 토글은 켰는데 권한이 거부됐을 때의 회색 안내(NotificationPresentation.permissionNotice). 없으면 nil.
     @Published private(set) var notificationNotice: String?
+    /// 펼친 "확인이 필요한 테스트" 그룹. "환경 id|그룹 id"로 기억한다(expandedFailures와 같은 이유).
+    /// 팝오버를 새로 열면 접는다(prepareForFreshOpen). 다시 실행해도 같은 (상태, 이유) 그룹이면 펼친 채로 남는다.
+    @Published private(set) var expandedAttention: Set<String> = []
     /// 9단계: "환경 비교" 절에서 모두 같은 테스트 목록을 펼쳤는지. 새로 열 때 접는다.
     @Published private(set) var comparisonSameExpanded = false
     /// 9단계: "환경 비교" 절로 스크롤하라는 요청 번호. 바뀔 때마다 화면이 그 절로 스크롤한다(묶음 요약 알림 클릭).
@@ -115,6 +120,8 @@ final class PopoverViewModel: ObservableObject {
         form = nil
         removalTarget = nil
         if comparisonSameExpanded { comparisonSameExpanded = false }
+        // 비어 있으면 다시 넣지 않는다. 같은 값을 넣어도 @Published는 다시 그리기를 알린다.
+        if !expandedAttention.isEmpty { expandedAttention = [] }
         recompute()
     }
 
@@ -160,6 +167,11 @@ final class PopoverViewModel: ObservableObject {
     /// 실패 항목을 펼치거나 접는다. 매개변수 key: "환경 id|항목 id".
     func toggleFailure(_ key: String) {
         if expandedFailures.contains(key) { expandedFailures.remove(key) } else { expandedFailures.insert(key) }
+    }
+
+    /// "확인이 필요한 테스트" 그룹을 펼치거나 접는다. 매개변수 key: "환경 id|그룹 id".
+    func toggleAttention(_ key: String) {
+        if expandedAttention.contains(key) { expandedAttention.remove(key) } else { expandedAttention.insert(key) }
     }
 
     func selectEnvironment(_ id: String) {
@@ -786,6 +798,11 @@ struct DetailView: View {
                 Divider()
                 FailureListView(envID: detail.envID, entries: detail.failures, model: model)
             }
+            // 실패 목록 아래에 둔다. 판정과 관계없이 skip·xfail·xpass가 1건 이상이면 보인다(attentionTitle이 nil이 아님).
+            if let title = detail.attentionTitle {
+                Divider()
+                AttentionListView(envID: detail.envID, title: title, groups: detail.attentionGroups, model: model)
+            }
         }
     }
 }
@@ -932,6 +949,77 @@ struct FailureRowView: View {
             }
         }
         .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+    }
+}
+
+/// "확인이 필요한 테스트 N" 절. 그룹마다 "<상태> <건수> · <이유>" 한 줄을 접어 두고, 누르면 테스트 이름을 펼친다.
+/// 이 절에는 따로 maxHeight 스크롤을 두지 않는다. 오른쪽 단 전체가 이미 세로 스크롤이라, 안에 스크롤을 또 두면
+/// 바퀴 스크롤이 안쪽에 걸려 아래 "환경 비교" 절로 내려가기 어렵다. 대신 그룹당 이름은 최대 50개만 그린다.
+struct AttentionListView: View {
+    let envID: String
+    /// "확인이 필요한 테스트 N"(EnvDetailModel.attentionTitle).
+    let title: String
+    let groups: [AttentionGroup]
+    /// 펼친 그룹은 뷰 모델이 기억한다(@State를 쓸 수 없는 이유는 파일 상단 참고).
+    @ObservedObject var model: PopoverViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 12, weight: .semibold))
+            ForEach(groups) { group in
+                let key = envID + "|" + group.id
+                AttentionGroupView(group: group, isExpanded: model.expandedAttention.contains(key)) {
+                    model.toggleAttention(key)
+                }
+            }
+        }
+    }
+}
+
+/// 그룹 한 줄과 펼친 테스트 이름 목록.
+struct AttentionGroupView: View {
+    let group: AttentionGroup
+    let isExpanded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: toggle) {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption).foregroundStyle(.secondary).frame(width: 10)
+                    // 상태 라벨만 세부 건수와 같은 색으로 칠하고, 건수·이유는 기본 글자색으로 둔다(이유가 길어도 읽기 쉽게).
+                    Text(group.statusLabel).foregroundStyle(toneColor(group.tone))
+                    // 이유는 여러 줄일 수 있어 접힌 상태에서는 2줄까지만 보이고, 펼치면 전부 보인다. 전체는 마우스를 올려도 보인다.
+                    Text("\(group.count) · \(group.reasonText)")
+                        .lineLimit(isExpanded ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(group.summary)
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(group.shownTitles.enumerated()), id: \.offset) { _, name in
+                        // nodeid는 길어서 가운데를 줄인다(파일명과 테스트 이름이 둘 다 보이게). 전체 이름은 마우스를 올리면 보인다.
+                        Text(name).font(.system(size: 11, design: .monospaced))
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(name)
+                            .textSelection(.enabled)
+                    }
+                    if let more = group.moreText {
+                        Text(more).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.leading, 16)
+            }
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
     }
 }

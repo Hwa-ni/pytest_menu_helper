@@ -16,6 +16,8 @@
 //       (EnvComparison.build, CharacterPresentation.state, NotificationPresentation.decisions). 화면 없이
 //       "3.9만 실패, 3.13 통과"가 비교 표·묶음 문구·요약 알림에 어떻게 보이는지 확인하기 위함이다.
 //       이 줄들의 환경 이름은 --env의 이름이고, Python 버전 칸은 검사를 하지 않으므로 "검사 중"으로 나온다.
+//       2026-12-02: 두 사용법 모두 팝오버의 "확인이 필요한 테스트" 그룹을 [확인 필요] 줄로 적는다
+//       (사용법 2는 [확인 필요 <환경 이름>]). 형식은 "<상태 라벨> <건수> · <이유>"이고 이유의 줄바꿈은 " / "로 바꾼다.
 // 종료 코드: 0이면 결과를 받음, 2이면 인수 오류, 3이면 시작 거절/시간 초과.
 import Foundation
 import PMHCore
@@ -29,6 +31,15 @@ func take(_ name: String) -> String? {
     let value = args[i + 1]
     args.removeSubrange(i...(i + 1))
     return value
+}
+
+/// "확인이 필요한 테스트" 그룹 줄을 찍는다. 팝오버 그룹 줄과 같은 값(AttentionGroup.summary)을 쓴다.
+/// - Parameters: tag(줄 머리, 예: "[확인 필요]"), groups(EnvDetailModel.attentionGroups).
+/// 이유가 여러 줄이면 한 줄 출력이 깨져 grep으로 확인하기 어려우므로 줄바꿈을 " / "로 바꾼다.
+func printAttention(_ tag: String, _ groups: [AttentionGroup]) {
+    for group in groups {
+        print("\(tag) \(group.summary.replacingOccurrences(of: "\n", with: " / "))")
+    }
 }
 
 /// 같은 옵션을 여러 번 받을 때 모두 뽑아 낸다(입력 순서 유지).
@@ -144,6 +155,7 @@ if multi {
         for entry in screen.failures {
             print("[실패 \(t.envID)] \(entry.statusLabel) \(entry.title) @ \(entry.locationText ?? "-") : \(entry.summary ?? "")")
         }
+        printAttention("[확인 필요 \(t.envID)]", screen.attentionGroups)
         if let runID = snap.runIDs[t.envID] {
             print("[파일 \(t.envID)] events=\(paths.eventsFile(runID: runID).path)")
         }
@@ -199,6 +211,7 @@ for entry in screen.failures {
         print("[화면 상세]   \(section.title): traceback \(lines.count)줄, 마지막 줄: \(lines.last.map(String.init) ?? "-")")
     }
 }
+printAttention("[확인 필요]", screen.attentionGroups)
 for note in screen.notes { print("[화면 안내] \(note)") }
 if let runID = snap.runIDs["pmh-run"] {
     print("[파일] events=\(paths.eventsFile(runID: runID).path)")
