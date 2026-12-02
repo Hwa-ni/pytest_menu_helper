@@ -2,23 +2,25 @@
 
 여러 가상환경에서 **같은 테스트를 동시에** 돌릴 때를 보여 주는 9단계 샘플입니다. 두 가지를 확인합니다.
 
-- 환경에 따라 결과가 갈리는 테스트: Python 3.9에서만 1건 실패하고, 3.10 이상은 모두 통과합니다.
+- 환경에 따라 결과가 갈리는 테스트: Python 3.9에서만 1건 실패하고, 3.10 이상은 실패가 없습니다.
+- skip이 섞인 결과: 리눅스 전용 테스트 1건이 macOS에서는 모든 환경에서 건너뛰어져, 앱이 "확인 필요"와 "확인이 필요한 테스트" 절을 보여 줍니다.
 - 동시 실행 때 공유 자원(파일·포트·SQLite·pytest 캐시)을 어떻게 써야 서로 부딪히지 않는지.
 
 | 파일 | 내용 | 기본 실행 |
 |---|---|---|
 | `test_version.py` | `zip(..., strict=True)`. 3.9에서 TypeError로 **테스트 실패**(수집 오류 아님) | 포함 |
+| `test_platform.py` | `skipif(sys.platform != "linux")`. macOS에서는 **skip 1**(이유 문장이 앱 화면에 그대로 나옴) | 포함 |
 | `test_shared.py` | 바른 예: `tmp_path`, 포트 0 바인딩, 환경마다 다른 SQLite 파일 | 포함 |
 | `test_shared_bad.py` | 나쁜 예: 고정 파일 이름, 고정 포트(48765), 고정 SQLite 파일 | **빠짐**(`conflict` 표식) |
 
-테스트마다 약 1초 걸려 동시 실행이 눈에 보입니다. 기본 실행은 6건, 약 6초입니다.
+테스트마다 약 1초 걸려 동시 실행이 눈에 보입니다. 기본 실행은 7건(macOS에서는 그중 1건 skip), 약 6초입니다.
 
 ## 실행
 
 ```sh
 cd examples/multi_env_demo
-~/.venvs/pmh-3.9/bin/python -m pytest -q    # 1 failed, 5 passed, 3 deselected
-~/.venvs/pmh-3.13/bin/python -m pytest -q   # 6 passed, 3 deselected
+~/.venvs/pmh-3.9/bin/python -m pytest -q    # 1 failed, 5 passed, 1 skipped, 3 deselected
+~/.venvs/pmh-3.13/bin/python -m pytest -q   # 6 passed, 1 skipped, 3 deselected
 
 # 나쁜 예를 켜서 두 환경을 동시에 실행
 for v in 3.9 3.13; do ~/.venvs/pmh-$v/bin/python -m pytest -q -m conflict test_shared_bad.py & done; wait
