@@ -59,7 +59,7 @@
 | verdict `passed` | 성공: 팔 든 점프와 반짝임 반복(`mascot-fox-success.svg`) | 통과 |
 | verdict `failed`(실패·오류, exit 1이면 미실행이 남아도) | 실패: 한 번 넘어진 뒤 얼굴을 바닥에 댄 옆모습(`mascot-fox-error.svg`) | 실패 N(failed+error) |
 | state `collection_error` | 실패 | 수집 오류 |
-| verdict `attention`(skip·xfail·xpass만, 종료 코드 0 아님) | 갸웃: 머리 기울이고 긁기, 물음표(`mascot-fox-attention.svg`, 한 번 움직인 뒤 그대로) | 확인 필요 |
+| verdict `attention`(실패·오류 없이 종료 코드가 0이 아니거나, 실제 통과 외에 skip·xfail·비엄격 xpass가 있거나 통과가 0건. 엄격한 xpass는 실패로 센다) | 갸웃: 머리 기울이고 긁기, 물음표(`mascot-fox-attention.svg`, 한 번 움직인 뒤 그대로) | 확인 필요 |
 | state `no_tests` | 갸웃 | 테스트 없음 |
 | state `interrupted`(Ctrl+C, 앱 ■ 중지) | 갸웃 | 중단됨 |
 | state `incomplete`(일부 단계만 기록), 종료 이벤트 없이 끝남(kill -9, SIGKILL) | 갸웃 | 미완료 (앱 ■ 중지 뒤 강제 종료면 미완료 · 중지함) |

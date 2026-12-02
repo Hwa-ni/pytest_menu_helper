@@ -90,7 +90,8 @@ public enum CharacterPresentation {
             switch s.verdict {
             case "passed": return .success
             case "failed": return .failure
-            // verdict가 그 밖의 값(attention)이면 skip·xfail·xpass만 있거나 종료 코드가 0이 아닌 완료다.
+            // verdict가 그 밖의 값(attention)이면 실패·오류 없이 종료 코드가 0이 아니거나, 실제 통과 외에
+            // skip·xfail·비엄격 xpass가 있거나 통과가 0건인 완료다(엄격한 xpass는 집계기가 failed로 센다).
             case .some: return .attention
             case nil:
                 // 수집 오류는 사용자가 고쳐야 하는 실패라 넘어진 포즈를 쓴다(사용자 결정 2=B).

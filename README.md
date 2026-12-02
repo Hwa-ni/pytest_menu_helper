@@ -90,12 +90,13 @@ app/test.sh                               # Swift 테스트
 ## 지원 범위와 제한
 
 - **macOS 13 이상**(이 Mac에서만 확인. ad-hoc 서명이라 다른 Mac 배포·공증은 하지 않았습니다).
-- **Python 3.9 이상, pytest 8.4 이상.** FastAPI 샘플을 돌리려면 그 환경에 FastAPI·httpx가 필요합니다.
+- **Python 3.9 이상, pytest 8.4 이상.** FastAPI 샘플을 돌리려면 그 환경에 FastAPI·httpx가 필요합니다. **pytest 8.4 미만은 지원이 확인되지 않았습니다(공식 지원 아님).** 설치 조건이 `pytest>=8.4`라서 pytest를 8.3.x로 고정한 프로젝트에는 일반 설치가 막힙니다. 참고로 2026-12-02에 pytest 8.3.5로 고정된 실제 FastAPI 프로젝트 한 곳에서 플러그인을 `--no-deps`로 강제 설치해 돌렸을 때 집계 결과가 그 환경의 pytest 요약과 같았습니다. 한 프로젝트·한 버전 사례입니다.
 - **플러그인을 설치한 환경만** 결과를 볼 수 있습니다. 없는 환경은 "조치 필요"와 설치 명령을 보이고 ▶를 끕니다.
 - 앱 실행은 **한 환경에 1개, 앱 전체 10개까지** 동시에 돕니다(터미널 실행은 따로 셉니다). 동시에 돌리면 프로젝트의 `.pytest_cache`를 같이 써서 `--lf`(직전 실패만 다시) 목록은 마지막에 끝난 환경 것이 남습니다.
 - 결과는 **메모리에만** 있어 앱을 다시 켜면 사라집니다(보존은 11단계). 앱을 켜기 전에 끝난 터미널 실행은 보이지 않습니다.
 - 알림은 Bundle ID가 있는 .app을 **`open`으로 실행**해야 뜹니다. 집중 모드(방해 금지)에서는 화면에 뜨지 않습니다. 권한이 없어도 팝오버와 캐릭터로 결과를 볼 수 있습니다.
 - `-k` 등으로 고른 테스트가 통과한 것은 그 선택 범위의 성공입니다. 환경 비교는 실행 인수가 다르면 경고를 보입니다.
+- 환경 비교는 nodeid로 테스트를 짝짓는데, pytest 버전에 따라 긴 parametrize id가 달라질 수 있습니다(pytest 8.3.5는 4097자 값을 id에 그대로 넣어 nodeid가 4195자가 되고, 9.2.0은 `[<인수 이름>2]`처럼 인수 이름과 순번으로 줄입니다). pytest 버전이 다른 환경끼리 비교하면 둘 다 통과한 테스트가 한쪽 "없음", 한쪽 "통과"로 "다름"에 보일 수 있습니다.
 
 ## 구현 상태
 
@@ -129,7 +130,7 @@ python -m pytest_menu_helper.aggregate .menu-events/demo.jsonl
 
 ## 구성과 문서
 
-- 대상: macOS, Python 3.9 이상, FastAPI 프로젝트와 pytest 8.4 이상
+- 대상: macOS, Python 3.9 이상, FastAPI 프로젝트와 pytest 8.4 이상(8.4 미만은 지원 확인되지 않음)
 - 결과 수집·집계: Python pytest 플러그인(`src/pytest_menu_helper/`)
 - macOS 앱: Swift, AppKit·SwiftUI(`app/`, SwiftPM, Xcode 프로젝트 없이 Command Line Tools로 빌드)
 
