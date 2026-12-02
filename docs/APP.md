@@ -32,7 +32,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 ```
 
 - 산출물과 SwiftPM 중간물은 저장소 밖 `~/.pmh-build/`에만 만든다. 실행은 `open`으로 한다(`docs/NOTIFICATION_BUNDLE.md`).
-- Bundle ID `dev.yohwan.pytest-menu-helper`, `LSUIElement=true`(Dock 아이콘 없음). 종료는 팝오버 맨 아래 [종료] 또는 아이콘 오른쪽 클릭의 "종료".
+- Bundle ID `dev.yohwan.pytest-menu-helper`, `LSUIElement=true`(Dock 아이콘 없음). 종료는 아이콘 오른쪽 클릭(또는 control+클릭)의 "종료"(팝오버의 [종료]는 2026-11-23에 뺐다).
 - 메뉴 아이콘은 `assets/mascot-fox-menubar.svg`를 번들에 복사해 `NSImage`로 읽는다(원본은 수정하지 않음). 읽지 못하면 기본 기호로 대체한다.
 - 캐릭터 포즈 SVG 다섯 개(`mascot-fox`, `-animated`, `-success`, `-error`, `-attention`)도 번들 `Resources/`에 복사한다. 하나라도 없으면 빌드가 멈춘다.
 - 빌드 때 이 저장소 경로를 `Info.plist`(`PMHRepoPath`)에 기록해 플러그인 설치 명령에 쓴다.
@@ -53,7 +53,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 | 이 환경 다시 검사, 환경 제거 | 환경 행 오른쪽 "⋯" |
 | 문제와 설치 명령 복사 | 조치 필요·오류인 환경 행 아래 문제 문장, 명령, [명령 복사] |
 | 환경 정보(Python 경로, Python·pytest·FastAPI·플러그인 버전) | 행을 고르면 상세 맨 위 |
-| 종료 | 맨 아래 [종료], 오른쪽 클릭 메뉴 |
+| 종료 | 아이콘 오른쪽 클릭 메뉴만(팝오버에는 없음) |
 | 등록 파일 읽기 경고, 저장 실패 | 팝오버 맨 위 주황 문장 |
 
 - **환경 추가 폼:** 후보 Python 목록(`<프로젝트>/.venv/bin/python`, `~/.venvs/*/bin/python`, 이미 등록한 경로는 뺌, 첫 후보가 기본), 이름 칸, "다른 파일 선택..."(숨김 파일 보이기, 기본 폴더 `~/.venvs`), [취소][추가]. 이름은 고른 Python에서 자동으로 정한다(`<이름>/bin/python`이면 `<이름>`). 사용자가 고친 이름은 Python을 바꿔도 유지한다. 이름을 비우고 추가하면 자동 이름을 쓴다. 이미 등록한 경로나 Python 없이 누른 [추가]는 폼 아래에 이유를 보인다. 추가하면 폼이 닫히고 새 환경이 선택되며 검사가 시작된다. 이름 칸에서 Return을 눌러도 추가된다.
@@ -61,7 +61,8 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 - **제거 확인:** "⋯ > 프로젝트 제거..." 또는 "환경 제거..."를 고르면 팝오버 안(프로젝트는 머리 아래, 환경은 그 행 바로 아래)에 "정말 제거할까요? 등록 정보만 지우고 폴더·환경은 그대로 둡니다. [취소][제거]"가 뜬다. 확인 창(NSAlert)을 쓰지 않는다.
 - **실행 중 제거 막기:** 실행 중인 환경의 "환경 제거"와 그 환경이 속한 프로젝트의 "프로젝트 제거"는 꺼지고, 같은 "⋯" 메뉴 안에 "실행 중에는 제거할 수 없습니다. 먼저 중지하세요."가 보인다. 확인 상자가 떠 있는 동안 실행이 시작되면 [제거]가 꺼지고 같은 이유가 보인다. 동작 함수(`removeProject`·`removeEnvironment`)도 컨트롤러의 현재 상태로 한 번 더 막는다(화면 갱신 전에 눌린 경우).
 - **선택 창과 팝오버:** 팝오버는 `.transient`라 선택 창(NSOpenPanel)이 뜨면 닫힌다. 그래서 창을 띄우기 전에 팝오버를 닫고, 창이 끝나면(확인·취소 모두) 팝오버를 자동으로 다시 연다(`AppDelegate.runPanelOutsidePopover`). 다시 열 때는 선택한 프로젝트와 열려 있던 폼·입력값을 그대로 둔다(화면 상태가 뷰 모델에 있다). 창이 떠 있는 동안 behavior를 바꿔 팝오버를 열어 두는 방법은 쓰지 않았다. 상태 막대 팝오버 창이 선택 창보다 높은 층에 떠 가리거나 바깥 클릭에 엉뚱하게 반응할 수 있어서다. 아이콘을 눌러 새로 열 때는 선택·폼·확인 상자를 처음 상태로 돌린다.
-- **높이:** 머리와 [종료] 사이를 스크롤 영역으로 두고, 최대 높이를 화면 높이(메뉴 막대·Dock 제외) − 160pt(최소 240pt)로 잡는다. 내용이 적으면 내용 높이만큼만 차지한다.
+- **배치(2026-11-23 사용자 요청):** 좌우 두 단. 왼쪽(320pt)은 프로젝트 머리(고정)와 스크롤되는 환경 목록·[모두 실행]·환경 추가, 오른쪽(460pt)은 선택 환경 이름·상세·환경 비교. 위 경고 줄과 아래 토글 줄은 전체 폭이다. 프로젝트가 없으면 두 단 없이 [프로젝트 추가]만 보인다. 환경이 없으면 오른쪽에 안내 한 줄.
+- **높이:** 두 단 높이는 고정 720pt(환경 10개가 왼쪽에 스크롤 없이 들어가는 값)이고, 화면 높이(메뉴 막대·Dock 제외) − 160pt(최소 240pt)를 넘지 않는다. 각 단은 안에서 따로 스크롤하므로 환경을 바꾸거나 실패를 펼쳐도 팝오버 크기는 그대로다.
 - **갱신:** 실행 상태는 예전처럼 common 모드 `CFRunLoopPerformBlock`으로 메인에 와서 열린 팝오버를 바로 고친다. 검사 결과(`checkAsync` 완료는 메인 큐, common 모드에서 처리)와 등록 변경도 같은 `pushPopoverState`로 열린 팝오버에 바로 반영된다. 팝오버 안 "⋯" 메뉴가 열려 있어도 처리된다.
 - 프로젝트 상태 요약(`ProjectSummary`)은 메뉴 제목에만 쓰던 값이라 지금 화면에는 보이지 않는다. 환경별 상태는 각 행에 있다.
 - 순수 로직(폼 자동 이름 규칙과 제출 판정, 제거 가능 여부와 이유, 확인 문구, 조치 줄, 환경 정보 줄, 스크롤 높이)은 PMHCore `ManagementPresentation.swift`에 두고 `ManagementTests`로 고정했다.
@@ -171,7 +172,7 @@ $BIN <python> examples/slow_demo --data-dir ~/.pmh-build/it/data --stop-after 4 
 - 소요 시간은 pytest 프로세스 시작부터 종료까지다. 집계 호출 시간은 뺀다(`RunSnapshot.elapsed`).
 - `RunSummary`가 집계기 JSON의 `tests[]`(nodeid, occurrence, status, phases의 outcome·duration·location·failure), `not_run`, `collection_errors`, `project_root`도 디코드한다. 목록 필드가 없는 4단계 형식도 읽는다. 집계기 출력 형식은 바꾸지 않았다.
 - 화면 로직은 PMHCore `ResultPresentation`·`ManagementPresentation`(순수 함수, 단위 테스트), 그리기는 PMHApp `PopoverView.swift`, 상태 연결은 `PopoverViewModel`(ObservableObject)이다. 실행 상태 알림은 common 모드 `CFRunLoopPerformBlock`으로 메인에 와서 팝오버를 고친다. 팝오버가 열린 채로도 바로 갱신된다.
-- 색은 시스템 색과 `.secondary`만 쓴다(다크·라이트 대응). 폭 390pt, 높이는 내용에 맞춘다.
+- 색은 시스템 색과 `.secondary`만 쓴다(다크·라이트 대응). 폭 약 830pt(두 단), 높이는 위 "높이" 항목.
 - **결과는 메모리에만 있다.** 앱을 다시 시작하면 팝오버의 결과가 사라진다(보존은 11단계).
 - **도구 제약:** Command Line Tools에는 SwiftUI 매크로 플러그인(`SwiftUIMacros`)이 없어 `@State`가 컴파일되지 않는다. 화면 안 상태(펼친 실패 항목, 환경 추가 폼 입력값, 제거 확인)도 뷰 모델의 `@Published`에 둔다. `@Published`·`@ObservedObject`는 속성 래퍼라 문제없다.
 - `pmh-run`은 팝오버와 같은 함수로 만든 화면 값을 `[화면 링]`, `[화면 건수]`, `[화면 실패]` 줄로 출력한다.

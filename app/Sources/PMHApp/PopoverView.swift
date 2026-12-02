@@ -1,6 +1,8 @@
 // PopoverView.swift
 // 메뉴 막대 아이콘을 왼쪽 클릭하면 열리는 팝오버의 SwiftUI 화면. 앱의 모든 동작이 이 화면 안에 있다
-// (결과 목록과 실패 상세, 프로젝트·환경 추가와 제거, 다시 검사, 설치 명령 복사, 캐릭터 보이기, 완료 알림, 종료).
+// (결과 목록과 실패 상세, 프로젝트·환경 추가와 제거, 다시 검사, 설치 명령 복사, 캐릭터 보이기, 완료 알림).
+// 배치(2026-11-23): 왼쪽 단은 프로젝트와 환경 목록, 오른쪽 단은 선택한 환경의 상세와 환경 비교. 종료는 팝오버에 없고
+// 메뉴 막대 아이콘 오른쪽 클릭 메뉴에만 있다(AppDelegate.showQuitMenu).
 // 8단계: 맨 아래 [완료 알림] 토글과 권한 거부 안내 줄·[설정 열기], 프로젝트 폴더가 없을 때의 오류 줄과 [폴더 다시 지정].
 // 9단계: 프로젝트 줄 [모두 실행]/[모두 중지], 환경별 ▶·■(서로 독립, 차례 기다림 행은 회색·진행 바 없음·■는 대기 취소),
 // 선택한 환경 상세 아래 "환경 비교" 절(결과가 다른 테스트 먼저, 같은 테스트는 "모두 같음 N건" 한 줄로 접음).
@@ -69,8 +71,6 @@ final class PopoverViewModel: ObservableObject {
     var onRecheckEnvironment: (String) -> Void = { _ in }
     /// 설치 명령을 클립보드에 넣는다. 앱은 명령을 실행하지 않는다.
     var onCopy: (String) -> Void = { _ in }
-    /// [종료].
-    var onQuit: () -> Void = {}
     /// [캐릭터 보이기] 체크 상자. 매개변수는 새 값. 창을 보이거나 숨기고 설정을 저장하는 일은 AppDelegate가 한다.
     var onToggleCharacter: (Bool) -> Void = { _ in }
     /// [완료 알림] 토글. 매개변수는 새 값.
@@ -278,9 +278,34 @@ func toneColor(_ tone: StatusTone) -> Color {
     }
 }
 
-/// 팝오버 전체. 위에서 아래로 경고, 머리(프로젝트·관리 메뉴), 스크롤 영역(환경 목록, 환경 추가, 상세), [종료].
+/// 팝오버 전체. 좌우 2단 배치(2026-11-23 사용자 요청: 세로로만 쌓여 답답하고, 비교 표가 잘렸다).
+/// 위: 경고와 터미널 안내(전체 폭).
+/// 가운데 왼쪽: 프로젝트 머리(선택·추가·관리), 환경 목록과 [모두 실행], 환경 추가. "무엇을 볼지 고르는 곳"이다.
+/// 가운데 오른쪽: 선택한 환경의 상세와 환경 비교. "고른 것의 결과"다. 두 단은 따로 스크롤한다.
+/// 아래: [캐릭터 보이기]·[완료 알림]과 알림 권한 안내.
+/// [종료] 버튼은 두지 않는다(사용자 결정). 종료는 메뉴 막대 아이콘 오른쪽 클릭(또는 control+클릭) 메뉴에 있다.
 struct PopoverRootView: View {
     @ObservedObject var model: PopoverViewModel
+
+    /// 왼쪽 단 폭(pt). 머리 줄(프로젝트 Picker 최대 200, "+ 프로젝트", "⋯")과 환경 행(이름, 버전, 진행 수, ▶, ⋯)이
+    /// 한 줄에 들어가는 폭이다. 더 줄이면 Picker와 행의 버전 글자가 먼저 잘린다.
+    static let leftWidth: CGFloat = 320
+    /// 오른쪽 단 폭(pt). 링 3개와 건수 4열이 여유 있게 들어가고, 환경 비교 표의 열 2~3개가 가로 스크롤 없이 보이는 폭이다.
+    static let rightWidth: CGFloat = 460
+    /// 두 단 사이 간격(pt). 가운데 세로 구분선 양옆에 같은 간격이 들어간다.
+    static let columnSpacing: CGFloat = 12
+    /// 가운데(두 단) 높이 기본값(pt). 앱 전체 동시 실행 상한인 환경 10개가 왼쪽 목록에 스크롤 없이 들어가도록 잡았다
+    /// (사용자 요청). 환경 행 하나가 약 56pt라 10개에 약 560pt, 머리·"환경" 줄·"+ 환경 추가"를 더해 720pt다.
+    /// 작은 화면에서는 bodyHeight가 화면 높이 기준 상한(ManagementPresentation.maxScrollHeight)으로 더 줄인다.
+    static let preferredBodyHeight: CGFloat = 720
+
+    /// 가운데 높이. 내용 양과 상관없이 고정해, 환경을 바꾸거나 실패를 펼쳐도 팝오버 크기가 출렁이지 않게 한다.
+    /// 화면이 작으면 화면 높이 기준 상한을 따른다. 그러지 않으면 팝오버 아래가 화면 밖으로 나가 [완료 알림] 줄이 안 보인다.
+    private var bodyHeight: CGFloat {
+        let screenCap = CGFloat(ManagementPresentation.maxScrollHeight(
+            visibleScreenHeight: NSScreen.main.map { Double($0.visibleFrame.height) }))
+        return min(screenCap, Self.preferredBodyHeight)
+    }
 
     var body: some View {
         let state = model.state
@@ -297,26 +322,18 @@ struct PopoverRootView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if state.projects.isEmpty {
+                // 프로젝트가 없으면 고를 것도 결과도 없으므로 두 단으로 나누지 않고 추가 버튼만 크게 보인다.
                 emptyProjects(state)
             } else {
-                header(state)
-                if let confirmation = model.removal, case .project = confirmation.target {
-                    RemovalConfirmView(confirmation: confirmation, model: model)
+                HStack(alignment: .top, spacing: Self.columnSpacing) {
+                    leftColumn(state)
+                        .frame(width: Self.leftWidth, alignment: .topLeading)
+                    Divider()
+                    rightColumn(state)
+                        .frame(width: Self.rightWidth, alignment: .topLeading)
                 }
-                Divider()
-                // 내용이 많아도 팝오버가 화면을 넘지 않게 가운데만 스크롤한다. 머리와 [종료]는 항상 보인다.
-                // 상한은 화면 높이에서 정한다(ManagementPresentation.maxScrollHeight).
-                // 바깥 .fixedSize 덕분에 내용이 적으면 ScrollView도 내용 높이만큼만 차지한다(아래 frame은 상한일 뿐이다).
-                // ScrollViewReader는 9단계 묶음 요약 알림을 눌렀을 때 "환경 비교" 절로 스크롤하는 데 쓴다.
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        scrollContent(state).padding(.trailing, 4)
-                    }
-                    .onChange(of: model.comparisonScrollRequest) { _ in scrollToComparison(proxy) }
-                    .onAppear { scrollToComparison(proxy) }
-                }
-                .frame(maxHeight: CGFloat(ManagementPresentation.maxScrollHeight(
-                    visibleScreenHeight: NSScreen.main.map { Double($0.visibleFrame.height) })))
+                // 높이를 고정해야 두 단의 ScrollView가 이 높이 안에서 각자 스크롤한다.
+                .frame(height: bodyHeight, alignment: .top)
             }
             Divider()
             HStack {
@@ -332,7 +349,6 @@ struct PopoverRootView: View {
                     .toggleStyle(.checkbox)
                     .help("pytest 실행이 끝나면 macOS 알림을 보냅니다. 직접 중지한 실행은 보내지 않습니다.")
                 Spacer()
-                Button("종료") { model.onQuit() }.help("앱을 종료합니다. 실행 중인 pytest는 중지합니다.")
             }
             // 토글은 켰는데 시스템 설정에서 알림이 거부된 상태. 경고가 아니라 안내라 회색으로 보인다.
             // 권한이 없어도 팝오버·캐릭터·실행은 그대로 동작하므로 막지 않고 고치는 길만 알려 준다.
@@ -348,9 +364,9 @@ struct PopoverRootView: View {
             }
         }
         .padding(12)
-        .frame(width: 390, alignment: .leading)
-        // 세로는 내용 크기에 맞춘다. 이렇게 해야 안쪽 ScrollView들의 maxHeight가 상한으로 동작하고,
-        // 내용이 적을 때 팝오버가 빈 공간을 남기지 않는다.
+        // 폭 = 왼쪽 단 + 간격 + 구분선(1pt) + 간격 + 오른쪽 단 + 바깥 여백(양쪽 12pt).
+        .frame(width: Self.leftWidth + Self.columnSpacing * 2 + 1 + Self.rightWidth + 24, alignment: .leading)
+        // 세로는 내용 크기에 맞춘다. 가운데는 위에서 높이를 고정했으므로, 경고·안내 줄이 있을 때만 그만큼 커진다.
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -383,8 +399,85 @@ struct PopoverRootView: View {
         .padding(.vertical, 24)
     }
 
-    /// 머리: 프로젝트 이름(여럿이면 Picker), "+ 프로젝트", 오른쪽 [모두 실행]/[모두 중지](9단계)와
-    /// "⋯"(환경 전체 다시 검사, 프로젝트 제거), 아래에 폴더 경로.
+    /// 왼쪽 단: 프로젝트 머리(고정), 구분선, 스크롤 영역("환경" 줄과 [모두 실행], 환경 목록, 환경 추가 폼이나 버튼).
+    /// 머리를 스크롤 밖에 두는 이유: 환경 목록을 내려도 지금 어느 프로젝트를 보는지와 프로젝트 전환이 늘 보이게 하려는 것이다.
+    @ViewBuilder private func leftColumn(_ state: PopoverState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header(state)
+            if let confirmation = model.removal, case .project = confirmation.target {
+                RemovalConfirmView(confirmation: confirmation, model: model)
+            }
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    environmentHeading(state)
+                    if let message = state.emptyMessage {
+                        Text(message).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        environmentList(state)
+                    }
+                    if let form = model.form {
+                        EnvironmentFormView(form: form, model: model)
+                    } else {
+                        Button(action: { model.openAddForm() }) {
+                            Label("환경 추가", systemImage: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                // 세로 스크롤 막대가 행 오른쪽 "⋯" 버튼을 덮지 않게 조금 띄운다.
+                .padding(.trailing, 4)
+            }
+        }
+    }
+
+    /// 오른쪽 단: 선택한 환경 이름, 상세, 환경 비교. 내용이 길면 이 단만 스크롤한다.
+    /// ScrollViewReader는 9단계 묶음 요약 알림을 눌렀을 때 "환경 비교" 절로 스크롤하는 데 쓴다.
+    /// 상세도 비교도 없으면(환경이 아직 없음) 스크롤 대신 가운데 안내를 보인다. 빈 칸으로 두면 고장처럼 보인다.
+    @ViewBuilder private func rightColumn(_ state: PopoverState) -> some View {
+        if state.detail == nil && state.comparison == nil {
+            VStack(spacing: 8) {
+                Image(systemName: "list.bullet.rectangle").font(.system(size: 28)).foregroundStyle(.secondary)
+                Text(state.rows.isEmpty ? "환경을 추가하면 실행 결과가 여기에 보입니다." : "왼쪽에서 환경을 고르세요.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        selectedTitle(state)
+                        if let detail = state.detail {
+                            DetailView(detail: detail, model: model)
+                        }
+                        // 9단계: 선택한 환경 상세 아래 "환경 비교" 절. 결과가 있는 환경이 2개 이상일 때만 값이 있다.
+                        if let comparison = state.comparison {
+                            Divider()
+                            ComparisonView(comparison: comparison, model: model).id(ComparisonView.anchorID)
+                        }
+                    }
+                    .padding(.trailing, 4)
+                }
+                .onChange(of: model.comparisonScrollRequest) { _ in scrollToComparison(proxy) }
+                .onAppear { scrollToComparison(proxy) }
+            }
+        }
+    }
+
+    /// 오른쪽 단 맨 위 제목: 선택한 환경 이름과 Python 버전.
+    /// 예전 한 단 배치에서는 상세가 선택 행 바로 아래에 있어 필요 없었지만, 좌우로 떨어지면서 무엇의 결과인지 바로 보이게 넣었다.
+    @ViewBuilder private func selectedTitle(_ state: PopoverState) -> some View {
+        if let row = state.rows.first(where: \.isSelected) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.name).font(.headline).lineLimit(1)
+                Text(row.versionText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    /// 왼쪽 단 머리: 프로젝트 이름(여럿이면 Picker), "+ 프로젝트", "⋯"(환경 전체 다시 검사, 프로젝트 제거),
+    /// 아래에 폴더 경로와 폴더 없음 오류. [모두 실행]은 환경 목록 바로 위 "환경" 줄로 옮겼다(environmentHeading).
     @ViewBuilder private func header(_ state: PopoverState) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
@@ -404,18 +497,6 @@ struct PopoverRootView: View {
                 .buttonStyle(.borderless)
                 .help("프로젝트 폴더를 추가합니다")
                 Spacer()
-                // 9단계: 그 프로젝트에 앱 실행(차례 기다림 포함)이 있으면 같은 자리가 [모두 중지]가 된다.
-                // 꺼진 이유와 건너뛸 환경은 도움말(마우스 올림)에 있다. 값과 문구는 ResultPresentation.projectRunAction이 정한다.
-                if let projectID = state.selectedProjectID, let action = state.projectRunAction {
-                    switch action {
-                    case .runAll(let enabled, let help):
-                        Button(action: { model.onRunAll(projectID) }) { Label("모두 실행", systemImage: "play.fill") }
-                            .controlSize(.small).disabled(!enabled).help(help)
-                    case .stopAll(let enabled, let help):
-                        Button(action: { model.onStopAll(projectID) }) { Label("모두 중지", systemImage: "stop.fill") }
-                            .controlSize(.small).disabled(!enabled).help(help)
-                    }
-                }
                 if let projectID = state.selectedProjectID {
                     Menu {
                         Button("환경 전체 다시 검사") { model.onRecheckProject(projectID) }
@@ -439,10 +520,12 @@ struct PopoverRootView: View {
             }
             // 8단계: 등록한 폴더가 없어졌으면(이름 변경·이동·삭제) 경로 바로 아래에 오류와 고치는 버튼을 둔다.
             // 환경 행보다 먼저 보이는 자리라, ▶를 누르기 전에 원인을 알 수 있다.
+            // 왼쪽 단이 좁아 오류 문장이 길면 잘리지 않고 줄바꿈되게 세로 크기를 내용에 맞춘다.
             if let error = state.projectFolderError, let projectID = state.selectedProjectID {
                 HStack(spacing: 6) {
                     Label(error, systemImage: "folder.badge.questionmark")
                         .font(.caption).foregroundStyle(Color(nsColor: .systemRed))
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button("폴더 다시 지정") { model.onRelocateProject(projectID) }
                         .controlSize(.small)
@@ -453,39 +536,35 @@ struct PopoverRootView: View {
         }
     }
 
-    /// 스크롤 영역: 환경 목록(또는 안내), 환경 추가 폼이나 버튼, 선택 환경 상세.
-    @ViewBuilder private func scrollContent(_ state: PopoverState) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let message = state.emptyMessage {
-                Text(message).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                environmentList(state)
+    /// 환경 목록 위 한 줄: "환경"과 개수, 오른쪽에 [모두 실행]/[모두 중지](9단계).
+    /// 프로젝트 머리에 있던 버튼을 여기로 옮긴 이유: 왼쪽 단이 좁아 머리 한 줄에 다 들어가지 않고,
+    /// 이 버튼이 실제로 움직이는 대상(아래 환경 행들) 바로 위에 있는 편이 뜻이 분명하다.
+    @ViewBuilder private func environmentHeading(_ state: PopoverState) -> some View {
+        HStack(spacing: 6) {
+            Text("환경").font(.system(size: 12, weight: .semibold))
+            if !state.rows.isEmpty {
+                Text("\(state.rows.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
-            if let form = model.form {
-                EnvironmentFormView(form: form, model: model)
-            } else {
-                Button(action: { model.openAddForm() }) {
-                    Label("환경 추가", systemImage: "plus")
+            Spacer()
+            // 그 프로젝트에 앱 실행(차례 기다림 포함)이 있으면 같은 자리가 [모두 중지]가 된다.
+            // 꺼진 이유와 건너뛸 환경은 도움말(마우스 올림)에 있다. 값과 문구는 ResultPresentation.projectRunAction이 정한다.
+            if let projectID = state.selectedProjectID, let action = state.projectRunAction {
+                switch action {
+                case .runAll(let enabled, let help):
+                    Button(action: { model.onRunAll(projectID) }) { Label("모두 실행", systemImage: "play.fill") }
+                        .controlSize(.small).disabled(!enabled).help(help)
+                case .stopAll(let enabled, let help):
+                    Button(action: { model.onStopAll(projectID) }) { Label("모두 중지", systemImage: "stop.fill") }
+                        .controlSize(.small).disabled(!enabled).help(help)
                 }
-                .buttonStyle(.borderless)
-            }
-            if let detail = state.detail {
-                Divider()
-                DetailView(detail: detail, model: model)
-            }
-            // 9단계: 선택한 환경 상세 아래 "환경 비교" 절. 결과가 있는 환경이 2개 이상일 때만 값이 있다.
-            if let comparison = state.comparison {
-                Divider()
-                ComparisonView(comparison: comparison, model: model).id(ComparisonView.anchorID)
             }
         }
     }
 
-    /// 환경 목록. 환경이 많으면(5개 이상) 목록만 따로 스크롤해 상세가 아래로 너무 밀리지 않게 한다.
-    /// 제거 확인 상자는 그 환경 행 바로 아래에 붙인다(어느 환경을 지우는지 헷갈리지 않게).
+    /// 환경 목록. 제거 확인 상자는 그 환경 행 바로 아래에 붙인다(어느 환경을 지우는지 헷갈리지 않게).
+    /// 예전에는 환경이 5개 이상이면 목록만 따로 스크롤했지만, 이제 왼쪽 단 전체가 스크롤하므로 겹친 스크롤을 두지 않는다.
     @ViewBuilder private func environmentList(_ state: PopoverState) -> some View {
-        let rows = VStack(spacing: 2) {
+        VStack(spacing: 2) {
             ForEach(state.rows) { row in
                 EnvRowView(row: row, model: model)
                 if let confirmation = model.removal,
@@ -493,11 +572,6 @@ struct PopoverRootView: View {
                     RemovalConfirmView(confirmation: confirmation, model: model)
                 }
             }
-        }
-        if state.rows.count > 4 {
-            ScrollView { rows }.frame(maxHeight: 260)
-        } else {
-            rows
         }
     }
 }
@@ -893,7 +967,8 @@ struct SectionView: View {
 /// 9단계 "환경 비교" 절. 열 = 환경(이름·Python 버전·출처·끝난 시각), 행 = 테스트, 칸 = 그 환경에서의 결과.
 /// 결과가 다른 테스트를 먼저 보이고, 모두 같은 테스트는 "모두 같음 N건" 한 줄로 접는다(누르면 펼친다).
 /// 값(정렬, 칸 글자, 경고, 함께/따로 실행 문구)은 모두 PMHCore의 EnvComparison이 정한다. 이 뷰는 그리기만 한다.
-/// 열이 많으면(최대 10개 환경) 표만 가로로 스크롤한다. 팝오버 폭(390pt)은 그대로 둔다.
+/// 표는 늘 가로 스크롤 안에 둔다. 열 폭이 환경 이름·Python 버전 길이에 따라 달라 몇 열까지 오른쪽 단(460pt)에 들어갈지
+/// 미리 알 수 없기 때문이다. 다 들어가면 스크롤할 것이 없어 그냥 표로 보인다. 최대 10개 환경까지 이 방식으로 본다.
 struct ComparisonView: View {
     /// ScrollViewReader가 이 절로 스크롤할 때 쓰는 id.
     static let anchorID = "pmh.comparison"
@@ -927,13 +1002,10 @@ struct ComparisonView: View {
         }
     }
 
-    /// 비교 표. 열이 3개를 넘으면 가로 스크롤 안에 넣는다(3개까지는 팝오버 폭에 들어간다).
-    @ViewBuilder private var table: some View {
-        if comparison.columns.count > 3 {
-            ScrollView(.horizontal, showsIndicators: true) { grid.padding(.bottom, 6) }
-        } else {
-            grid
-        }
+    /// 비교 표. 예전에는 열이 3개를 넘을 때만 가로 스크롤에 넣었는데, 열 폭이 글자 길이에 따라 달라
+    /// 3개여도 셋째 열이 잘리는 일이 있었다(README 캡처의 pmh-3.9 열). 그래서 늘 가로 스크롤 안에 둔다.
+    private var table: some View {
+        ScrollView(.horizontal, showsIndicators: true) { grid.padding(.bottom, 6) }
     }
 
     private var grid: some View {

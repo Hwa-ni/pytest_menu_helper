@@ -3,8 +3,9 @@
 // 입력: 등록 파일(ProjectStore), 환경 검사 결과(EnvironmentChecker), 실행 상태 알림(RunController),
 // 팝오버 화면의 사용자 동작(PopoverViewModel의 콜백).
 // 출력: 팝오버 화면 상태, 등록 파일 저장, 폴더·파일 선택 창, 클립보드 복사, pytest 실행·중지 요청.
-// 아이콘 왼쪽 클릭은 팝오버를 연다. 앱의 모든 동작(프로젝트·환경 추가와 제거, 다시 검사, 설치 명령 복사, 종료)은
+// 아이콘 왼쪽 클릭은 팝오버를 연다. 앱의 동작(프로젝트·환경 추가와 제거, 다시 검사, 설치 명령 복사)은
 // 팝오버 안에 있다(PopoverView.swift). 오른쪽 클릭(또는 control+클릭)은 "종료" 하나만 있는 작은 메뉴다.
+// 종료는 이 메뉴에만 있다(2026-11-23 팝오버의 [종료] 버튼을 뺐다, 사용자 결정).
 // 예전에는 같은 기능을 큰 NSMenu와 팝오버 두 곳에서 관리했는데, 열린 메뉴 갱신 코드가 복잡하고 어긋나기 쉬워
 // 팝오버 한 곳으로 모았다.
 // 실행 중인 환경과 그 환경이 속한 프로젝트는 제거할 수 없다. 제거하면 팝오버에서 그 행(■ 중지)이 사라지고
@@ -186,11 +187,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
         }
-        popoverModel.onQuit = { NSApp.terminate(nil) }
         popoverModel.onRelocateProject = { [weak self] id in self?.relocateProject(id) }
         let hosting = NSHostingController(rootView: PopoverRootView(model: popoverModel))
-        // 팝오버 크기를 SwiftUI 내용 크기에 맞춘다. 폼을 열거나 실패 목록을 펼치면 팝오버도 함께 커진다
-        // (상한은 화면 쪽 스크롤 영역의 maxHeight).
+        // 팝오버 크기를 SwiftUI 내용 크기에 맞춘다. 좌우 두 단의 높이는 화면 쪽에서 고정하므로(PopoverRootView.bodyHeight)
+        // 폼을 열거나 실패를 펼쳐도 팝오버는 커지지 않고 그 단 안에서 스크롤한다. 경고·안내 줄이 생길 때만 커진다.
         hosting.sizingOptions = [.preferredContentSize]
         popover.contentViewController = hosting
         popover.behavior = .transient
@@ -394,6 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     // MARK: 오른쪽 클릭 메뉴
 
     /// "종료" 하나만 있는 메뉴를 만든다. 다른 동작은 모두 팝오버에 있다.
+    /// 팝오버에 [종료]가 없으므로 이 메뉴가 앱을 끄는 유일한 화면 동선이다. 지우거나 바꿀 때 주의한다.
     private func setupQuitMenu() {
         let quit = NSMenuItem(title: "종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
