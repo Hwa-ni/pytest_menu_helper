@@ -66,14 +66,14 @@ v2에서 추가했습니다. 수집이 끝난 직후 `nodeids`에 수집된 전�
 - `phase`: `setup`, `call`, `teardown`
 - `outcome`: pytest report의 `passed`, `failed`, `skipped`
 - `wasxfail`: pytest가 제공하는 xfail 관련 사유. 없으면 `null`
-- `strict_xpass`: 엄격한 XPASS 여부. 기존 v1 이벤트에는 이 필드가 없을 수 있습니다.
+- `strict_xpass`: 엄격한 XPASS 여부. 기존 v1 이벤트에는 이 필드가 없을 수 있습니다. 집계기는 이 필드가 있든 없든 pytest처럼 실패(`failed`)로 셉니다(아래 "결과 집계").
 - `duration`: 해당 단계 소요 시간(초)
 - `location`: 테스트 정의 위치 `{path, line}`
 - `failure`: 실패 정보 `{path, line, message, detail}`. 실패하지 않은 단계는 `null`
 
 경로는 절대 경로, 줄 번호는 1부터 시작합니다. pytest가 위치를 제공하지 못하면 해당 값은 `null`일 수 있습니다. `location`은 테스트 정의 위치이고 `failure`는 실제 오류 위치이므로 서로 다를 수 있습니다.
 
-테스트 하나에 여러 단계 이벤트가 발생합니다. 이벤트 수를 테스트 수로 세면 안 됩니다. 집계기는 실행 ID, 테스트 ID, 반복 번호를 기준으로 단계를 합칩니다. 이전 v1 기록에서 반복 번호 없이 같은 단계가 중복되면 오류를 반환합니다. `outcome`만으로 xfail과 xpass를 최종 판정하지 않습니다. 기존 이벤트에서 엄격한 XPASS 여부가 불분명하면 미완료로 분류합니다.
+테스트 하나에 여러 단계 이벤트가 발생합니다. 이벤트 수를 테스트 수로 세면 안 됩니다. 집계기는 실행 ID, 테스트 ID, 반복 번호를 기준으로 단계를 합칩니다. 이전 v1 기록에서 반복 번호 없이 같은 단계가 중복되면 오류를 반환합니다. `outcome`만으로 xfail과 xpass를 최종 판정하지 않습니다. 엄격한(strict) xfail이 통과한 테스트는 pytest가 `failed`로 세므로 집계기도 `failed`로 셉니다(2026-12-02 변경, 예전에는 `xpassed`로 따로 세거나 `strict_xpass`가 없는 이벤트는 미완료로 분류했습니다). 이때 `failure.message`는 pytest가 준 `[XPASS(strict)] ...`이고 위치(`path`, `line`)는 `null`일 수 있습니다.
 
 ### collection_error
 
@@ -104,9 +104,9 @@ pytest가 `KeyboardInterrupt`를 감지한 경우 기록하며 v2는 `reason: "k
 
 `python -m pytest_menu_helper.aggregate PATH`는 JSONL의 마지막 실행을 JSON으로 출력합니다. `state`는 `waiting`, `running`, `completed`, `no_tests`, `collection_error`, `interrupted`, `incomplete` 중 하나이고, 정상 완료의 `verdict`는 `passed`, `failed`, `attention` 중 하나입니다. 그 외 실행의 `verdict`는 `null`입니다.
 
-실패·오류가 있으면 `failed`, 전부 실제 통과한 테스트가 1건 이상이면 `passed`, skip·xfail·xpass 등이 있으면 `attention`입니다. 강제 종료·종료 이벤트 누락·일부 테스트 단계 누락은 `incomplete`입니다(실패로 멈춘 실행의 미실행 처리는 아래). 이전 이벤트의 종료 코드 2만으로 중단을 단정하지 않습니다. `running`은 Python API `aggregate(events, process_running=True)`로 프로세스가 실제로 실행 중임을 호출자가 전달해야 합니다.
+실패·오류가 있으면 `failed`, 전부 실제 통과한 테스트가 1건 이상이면 `passed`, skip·xfail·xpass 등이 있으면 `attention`입니다. 단 **엄격한(strict) xpass는 pytest와 같게 실패(`failed`)로 세어** `counts.failed`에 들어가고 `xpassed`에는 넣지 않으므로, 이것만 있는 완료 실행도 `failed`입니다. 엄격하지 않은 xpass는 그대로 `xpassed`이고 `attention`입니다. 강제 종료·종료 이벤트 누락·일부 테스트 단계 누락은 `incomplete`입니다(실패로 멈춘 실행의 미실행 처리는 아래). 이전 이벤트의 종료 코드 2만으로 중단을 단정하지 않습니다. `running`은 Python API `aggregate(events, process_running=True)`로 프로세스가 실제로 실행 중임을 호출자가 전달해야 합니다.
 
-`counts`에는 테스트 상태별 수와 함께 `not_run`(미실행)이 들어갑니다. 수집됐지만 setup·call·teardown 어느 단계도 보고되지 않은 테스트 수이며, 중지(Ctrl+C)나 `-x`처럼 도중에 끝난 실행에서 수집 수와 합계가 맞지 않는 이유를 보여 줍니다. 한 단계라도 보고된 테스트는 `incomplete`로 세므로 둘은 겹치지 않습니다. 해당 nodeid는 최상위 `not_run` 목록에 수집 순서대로 담깁니다. `session_collected`가 없는 이전 이벤트는 `session_finish.collected`와의 차이로 수만 세고 목록은 비워 둡니다. `-x`, `--maxfail`처럼 실패 때문에 pytest가 스스로 멈춘 실행은 미실행이 남아 있어도 `state: completed`, `verdict: failed`입니다. 조건은 `session_finish`가 있고, 중단(`interrupted`)·수집 오류가 아니며, `exit_code`가 1이고, 실패(`failed`) 또는 오류(`error`)가 1건 이상인 경우입니다. 이때도 `counts.not_run`과 `not_run` 목록은 그대로 담깁니다. 실패·오류 없이 미실행만 남은 실행, 일부 단계만 보고된 테스트(`counts.incomplete`)가 있는 실행은 실패가 있더라도 `incomplete`입니다. Ctrl+C 중단은 미실행 여부와 관계없이 `interrupted`입니다.
+`counts`에는 테스트 상태별 수와 함께 `not_run`(미실행)이 들어갑니다. 수집됐지만 setup·call·teardown 어느 단계도 보고되지 않은 테스트 수이며, 중지(Ctrl+C)나 `-x`처럼 도중에 끝난 실행에서 수집 수와 합계가 맞지 않는 이유를 보여 줍니다. 한 단계라도 보고된 테스트는 `incomplete`로 세므로 둘은 겹치지 않습니다. 해당 nodeid는 최상위 `not_run` 목록에 수집 순서대로 담깁니다. `session_collected`가 없는 이전 이벤트는 `session_finish.collected`와의 차이로 수만 세고 목록은 비워 둡니다. `-x`, `--maxfail`처럼 실패 때문에 pytest가 스스로 멈춘 실행은 미실행이 남아 있어도 `state: completed`, `verdict: failed`입니다. 조건은 `session_finish`가 있고, 중단(`interrupted`)·수집 오류가 아니며, `exit_code`가 1이고, 실패(`failed`, 엄격한 xpass 포함) 또는 오류(`error`)가 1건 이상인 경우입니다. 이때도 `counts.not_run`과 `not_run` 목록은 그대로 담깁니다. 실패·오류 없이 미실행만 남은 실행, 일부 단계만 보고된 테스트(`counts.incomplete`)가 있는 실행은 실패가 있더라도 `incomplete`입니다. Ctrl+C 중단은 미실행 여부와 관계없이 `interrupted`입니다.
 
 `args`(9단계)는 `session_start`의 `args`(pytest 명령줄 인수 문자열 목록)를 그대로 옮긴 값입니다. 키 이름은 이벤트 필드와 같게 했습니다(`env`와 같은 방식). 환경 비교가 환경마다 실행 조건(`-k`, 경로 지정 등)이 같은지 보는 데 씁니다. 명령줄에 준 인수만 담기며 설정 파일의 `addopts`는 들어가지 않습니다. 이벤트에 `args`가 없는 옛 파일(v1 등), 목록이 아니거나 문자열이 아닌 원소가 섞인 값은 `null`입니다. 인수 없이 실행한 것은 `[]`로 `null`과 구분합니다. 이벤트가 없는 `waiting` 결과도 `args: null`을 담습니다. 형식이 틀린 `args`는 판정에 쓰지 않는 참고 정보라 집계 오류로 만들지 않습니다. 플러그인 버전은 0.3.0 그대로입니다(이벤트 형식은 바뀌지 않았고, editable 설치는 바로 반영됩니다. 이 키가 없는 집계 결과는 `null`과 같은 "알 수 없음"으로 읽으면 됩니다).
 

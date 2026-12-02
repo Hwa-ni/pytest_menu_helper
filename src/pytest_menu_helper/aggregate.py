@@ -126,11 +126,17 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
         elif phase_error:
             status = "error"
         elif call and call["outcome"] == "failed":
-            failure = call.get("failure") or {}
-            if "strict_xpass" not in call and str(failure.get("message", "")).startswith("[XPASS(strict)]"):
-                status = "incomplete"
-            else:
-                status = "xpassed" if call.get("strict_xpass") is True else "failed"
+            # 엄격한(strict) xfail이 통과한 테스트(strict xpass)도 call 단계가 failed로 온다.
+            # pytest는 이것을 "failed"로 세고 종료 코드 1로 끝내므로 집계기도 똑같이 failed로 둔다.
+            # (2026-12-02 변경: 예전에는 strict_xpass 필드로 xpassed로 따로 세어 verdict가 attention이 됐고,
+            # pytest가 실패라고 한 실행을 화면이 "확인 필요"로 보여 주는 판정 불일치가 있었다.)
+            # strict_xpass 필드가 없는 v1 이벤트에서 "[XPASS(strict)]" 메시지인 경우도 같다.
+            # 필드가 있든 없든 call 단계 outcome이 failed이면 pytest 기준으로 실패이므로
+            # 예전의 "모호하니 incomplete" 분기는 필요 없어졌다. 여기서 xpassed로 되돌리거나
+            # incomplete로 두면 pytest의 "N failed"와 건수·verdict가 어긋난다.
+            # 실패 메시지와 위치는 pytest가 준 failure를 그대로 phases에 담아 두고 가공하지 않는다
+            # (strict xpass는 위치(path/line)를 주지 않아 null일 수 있다).
+            status = "failed"
         elif any(r and r.get("wasxfail") is not None for r in (setup, call, teardown)):
             xreport = next(r for r in (setup, call, teardown) if r and r.get("wasxfail") is not None)
             status = "xpassed" if xreport["outcome"] == "passed" else "xfailed"
@@ -155,14 +161,14 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
     elif finish.get("exit_code") not in (0, 1):
         state = "incomplete"
     # 일부 단계만 보고된 테스트가 있으면 실패가 함께 있어도 미완료로 둔다.
-    # 이런 테스트는 판정 자체가 확정되지 않았고(teardown 누락, 이전 이벤트의 strict xpass 모호성 등)
+    # 이런 테스트는 판정 자체가 확정되지 않았고(teardown 누락 등)
     # 이벤트 기록이 중간에 끊겼을 가능성도 있어 "실패로 끝난 실행"이라고 단정할 근거가 없다.
     # 이 검사를 아래 조기 종료 규칙보다 먼저 두어야 한다. 순서를 바꾸면 끊긴 기록이 실패 판정으로 덮인다.
     elif counts["incomplete"]:
         state = "incomplete"
     # -x, --maxfail처럼 실패 때문에 pytest가 스스로 멈춘 실행은 실패로 끝난 완료 실행으로 본다.
     # 조건: 정상 종료(session_finish 있음, 중단·수집 오류 아님은 위 분기에서 이미 걸렀다),
-    # 종료 코드 1, 실패 또는 오류가 1건 이상. 이때 남은 테스트는 counts.not_run과 not_run 목록에
+    # 종료 코드 1, 실패 또는 오류가 1건 이상(strict xpass도 failed로 세므로 포함된다). 이때 남은 테스트는 counts.not_run과 not_run 목록에
     # 그대로 남아 화면이 "몇 건이 실행되지 않았는지" 보여 줄 수 있다.
     # 종료 코드 1을 꼭 확인하는 이유: 0이면 pytest가 실패를 보고하지 않았다는 뜻이라 이벤트와 어긋나고,
     # 그 밖의 코드는 위에서 이미 미완료로 처리했지만 조건을 명시해 두면 분기 순서가 바뀌어도 안전하다.

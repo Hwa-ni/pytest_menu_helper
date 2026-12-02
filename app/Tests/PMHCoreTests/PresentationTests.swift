@@ -282,6 +282,26 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(cut.summary?.contains("teardown") == true)
     }
 
+    /// strict xpass는 집계기가 failed로 낸다. pytest가 실패 위치(reprcrash)를 주지 않아 failure의 path·line이 null이고
+    /// 테스트 정의 위치도 없는 경우에도 실패 목록에 "실패"로 들어가고 메시지가 요약에 보여야 한다.
+    @Test func strictXpassFailedWithNullLocationIsListed() throws {
+        let json = """
+        {"state":"completed","verdict":"failed","run_id":"r1","project_root":"/w/proj","exit_code":1,
+         "counts":{"passed":0,"failed":1,"error":0,"skipped":0,"xfailed":0,"xpassed":0,"incomplete":0,"not_run":0},
+         "tests":[{"nodeid":"t.py::x","occurrence":1,"status":"failed","phases":{
+           "setup":{"outcome":"passed","location":null,"failure":null},
+           "call":{"outcome":"failed","location":null,
+                   "failure":{"path":null,"line":null,"message":"[XPASS(strict)] ","detail":"[XPASS(strict)] "}},
+           "teardown":{"outcome":"passed","location":null,"failure":null}}}],
+         "not_run":[],"collection_errors":[]}
+        """
+        let entries = ResultPresentation.failureEntries(try decodeSummary(json))
+        let entry = try #require(entries.first)
+        #expect(entries.count == 1 && entry.statusLabel == "실패" && entry.tone == .failed)
+        #expect(entry.locationText == nil)
+        #expect(entry.summary == "[XPASS(strict)] ")
+    }
+
     @Test func locationTextEdgeCases() {
         #expect(ResultPresentation.locationText(path: "/a/proj/x.py", line: 3, root: "/a/proj") == "x.py:3")
         // "/a/pro"가 "/a/proj/..."의 앞부분이라도 폴더 경계가 아니면 줄이지 않는다.

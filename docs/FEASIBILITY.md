@@ -26,7 +26,7 @@
 
 실험 환경은 Python 3.9.6·pytest 8.4.2, Python 3.12.16·3.13.18·pytest 9.2.0입니다. macOS 전체 앱 동작을 검증한 결과는 아닙니다.
 
-엄격한 xpass는 `failed`로 기록되므로 `strict_xpass` 필드를 추가해 별도 건수로 구분했습니다. setup·teardown 실패도 call 단계와 함께 집계해야 합니다.
+엄격한 xpass는 `failed`로 기록되므로 `strict_xpass` 필드를 추가해 별도 건수로 구분했습니다. 2026-12-02에 pytest와 같게 `failed`로 세도록 바꿨습니다(사용자 결정, 실제 FastAPI 프로젝트 검증에서 판정 불일치 발견). `strict_xpass` 필드는 이벤트에 그대로 남지만 집계기는 건수를 나누는 데 쓰지 않습니다. setup·teardown 실패도 call 단계와 함께 집계해야 합니다.
 
 ## 추가 구현 목표로 전환한 아이디어
 

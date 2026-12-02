@@ -458,7 +458,7 @@ public enum ResultPresentation {
             if test.status == "incomplete" {
                 let missing = test.missingPhases
                 let text = missing.isEmpty
-                    ? "판정을 확정하지 못했습니다(이전 형식의 strict xpass 등)."
+                    ? "판정을 확정하지 못했습니다."
                     : "기록되지 않은 단계: \(missing.joined(separator: ", ")). 강제 종료 등으로 끊겼을 수 있습니다."
                 sections.append(FailureSection(title: "미완료 이유", message: text, detail: nil))
                 if summaryLine == nil { summaryLine = text }

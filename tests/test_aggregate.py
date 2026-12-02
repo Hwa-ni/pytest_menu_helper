@@ -57,8 +57,9 @@ def test_teardown_error(cleanup_error): pass
     summary = aggregate(events)
     assert result.returncode == 1
     assert summary['state'] == 'completed' and summary['verdict'] == 'failed'
-    assert summary['counts'] == {'passed': 1, 'failed': 1, 'error': 2, 'skipped': 1,
-                                  'xfailed': 1, 'xpassed': 2, 'incomplete': 0, 'not_run': 0}
+    # strict xpass(test_strict_xpass)는 pytest처럼 failed로 센다. 비엄격 xpass(test_xpass)만 xpassed다.
+    assert summary['counts'] == {'passed': 1, 'failed': 2, 'error': 2, 'skipped': 1,
+                                  'xfailed': 1, 'xpassed': 1, 'incomplete': 0, 'not_run': 0}
     assert len(summary['tests']) == 8
     assert sum(e['event'] == 'test_report' for e in events) > 8
 
@@ -112,16 +113,48 @@ def test_old_ambiguous_exit_two_is_not_claimed_as_interrupt(tmp_path):
     assert aggregate(old)['state'] == 'incomplete'
 
 
-def test_strict_xpass_and_legacy_ambiguity(tmp_path):
+def test_strict_xpass_is_failed_like_pytest(tmp_path):
+    """strict xpass 하나만 있는 실행: pytest는 "1 failed", 종료 코드 1이고 집계기도 failed여야 한다."""
     result, events = run_case(tmp_path, 'import pytest\n@pytest.mark.xfail(strict=True)\ndef test_x(): pass\n')
     assert result.returncode == 1
     summary = aggregate(events)
-    assert summary['counts']['xpassed'] == 1
-    assert summary['verdict'] == 'attention'
+    assert summary['state'] == 'completed' and summary['verdict'] == 'failed'
+    assert summary['counts']['failed'] == 1 and summary['counts']['xpassed'] == 0
+    assert [t['status'] for t in summary['tests']] == ['failed']
+    # 실패 메시지는 pytest가 준 것을 그대로 담는다(가공하지 않는다).
+    failure = summary['tests'][0]['phases']['call']['failure']
+    assert failure['message'].startswith('[XPASS(strict)]')
+
+
+def test_non_strict_xpass_stays_attention(tmp_path):
+    """비엄격 xpass는 pytest도 통과로 세므로 종전처럼 xpassed + attention이다."""
+    result, events = run_case(tmp_path, 'import pytest\n@pytest.mark.xfail\ndef test_x(): pass\n')
+    assert result.returncode == 0
+    summary = aggregate(events)
+    assert summary['state'] == 'completed' and summary['verdict'] == 'attention'
+    assert summary['counts']['xpassed'] == 1 and summary['counts']['failed'] == 0
+
+
+def test_strict_xpass_with_stop_on_first_failure_is_failed(tmp_path):
+    """-x로 strict xpass에서 멈추면 미실행이 남아도 completed/failed다(실패 때문에 멈춘 실행 규칙)."""
+    source = ('import pytest\n@pytest.mark.xfail(strict=True)\ndef test_a(): pass\n'
+              'def test_b(): pass\ndef test_c(): pass\n')
+    result, events = run_case(tmp_path, source, '-x')
+    assert result.returncode == 1
+    summary = aggregate(events)
+    assert summary['state'] == 'completed' and summary['verdict'] == 'failed'
+    assert summary['counts']['failed'] == 1 and summary['counts']['not_run'] == 2
+
+
+def test_legacy_event_without_strict_xpass_field_is_failed(tmp_path):
+    """strict_xpass 필드가 없는 예전 이벤트의 "[XPASS(strict)]" 실패도 pytest 기준으로 failed다(모호성 제거)."""
+    _, events = run_case(tmp_path, 'import pytest\n@pytest.mark.xfail(strict=True)\ndef test_x(): pass\n')
     old = [dict(row) for row in events]
     for row in old:
         row.pop('strict_xpass', None)
-    assert aggregate(old)['state'] == 'incomplete'
+    summary = aggregate(old)
+    assert summary['state'] == 'completed' and summary['verdict'] == 'failed'
+    assert summary['counts']['failed'] == 1 and summary['counts']['incomplete'] == 0
 
 
 def test_missing_teardown_does_not_claim_completion(tmp_path):
