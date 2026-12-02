@@ -70,7 +70,7 @@ SQLite 잠금 충돌은 이 측정에서는 나지 않았습니다. 포트 테�
 한 라운드에 `multi_env_demo`와 `slow_demo`(테스트 5개, 약 10초)를 각각 `pmh-3.9`, `pmh-3.12`, `pmh-3.13`, `pmh-3.13`(같은 환경 한 번 더) 4개로 **동시에** 돌립니다(프로세스 8개). 1~5라운드는 `.pytest_cache`·`__pycache__`를 지우고 시작(캐시 폴더·pyc를 동시에 새로 만듦), 6~10라운드는 지우지 않고 시작(기존 캐시를 동시에 읽고 덮어씀)해 **모두 10라운드**입니다. 라운드마다 종료 코드, 캐시 JSON 파일이 모두 읽히는지, 출력의 warning·traceback·internalerror·could not 줄을 셉니다. 이벤트는 `PYTEST_MENU_EVENTS_DIR`로 임시 폴더에 쓰게 해 앱 이벤트 폴더를 건드리지 않았습니다.
 
 ```zsh
-cd /Users/kimyohwan/orca/projects/character_api_follow
+cd <저장소 루트>
 export PYTEST_MENU_EVENTS_DIR=<임시 폴더>/events
 for round in {1..10}; do
   (( round <= 5 )) && rm -rf .pytest_cache examples/multi_env_demo/.pytest_cache \
@@ -110,8 +110,8 @@ round 10 (warm) exit=[1 0 0 0 0 0 0 0] cache_json=ok warn_lines=0
 - **경고 2회는 `.pytest_cache`가 아니라 pytest 임시 폴더 정리 경합입니다.** 7·9라운드에서 multi_env_demo의 3.13 실행 한 곳에 경고가 1건씩 나왔습니다(`warn_lines`는 그 경고가 차지한 출력 줄 수입니다). `tmp_path`가 쓰는 사용자 공용 폴더(`$TMPDIR/pytest-of-<사용자>/`)에서 오래된 폴더를 지우는 정리가 다른 pytest와 겹친 것입니다. 실행 중인 폴더는 잠금 파일로 보호되므로 결과에는 영향이 없고, 경고는 종료 코드를 바꾸지 않습니다.
 
   ```text
-  PytestWarning: (rm_rf) error removing /private/var/folders/.../T/pytest-of-kimyohwan/garbage-b45f4e59-...
-  <class 'OSError'>: [Errno 66] Directory not empty: '/private/var/folders/.../T/pytest-of-kimyohwan/garbage-b45f4e59-...'
+  PytestWarning: (rm_rf) error removing /private/var/folders/.../T/pytest-of-<사용자>/garbage-b45f4e59-...
+  <class 'OSError'>: [Errno 66] Directory not empty: '/private/var/folders/.../T/pytest-of-<사용자>/garbage-b45f4e59-...'
   ```
 
 - **`.pytest_cache` 내용은 환경끼리 섞입니다(손상이 아니라 공유).** `lastfailed`(마지막 실패 목록)는 환경 구분 없이 한 파일이며, 먼저 읽고 끝날 때 덮어쓰므로 **나중에 끝난 실행의 값이 남습니다.** 그래서 3.9의 실패가 3.13의 `--lf`(마지막 실패만 다시 실행)에 들어옵니다.
