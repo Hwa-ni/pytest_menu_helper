@@ -144,64 +144,75 @@ public enum NotificationPresentation {
     /// 캐릭터 규칙(CharacterPresentation.isGroup)과 같다.
     static func isGroup(_ batch: BatchState) -> Bool { batch.envIDs.count >= 2 }
 
-    /// 사용자가 멈춘 환경은 "중단됨", 그 밖은 팝오버 행 문구와 같은 말. 이 묶음이 낸 결과가 아니면 nil.
-    static func batchMemberStatus(envID: String, batchID: String, batch: BatchState,
-                                  snapshot: RunSnapshot) -> (text: String, stopped: Bool, outcome: RunOutcome?)? {
-        if batch.cancelledEnvIDs.contains(envID) { return ("중단됨", true, nil) }
-        guard snapshot.batchIDs[envID] == batchID, snapshot.runIDs[envID] == batch.runIDs[envID],
-              let outcome = snapshot.results[envID] else { return nil }
-        if skipReason(outcome) != nil { return ("중단됨", true, outcome) }
-        return (ResultPresentation.outcomeStatus(outcome).text, false, outcome)
+    /// 요약 본문 한 칸. outcome은 사용자가 멈춘 환경이면 nil일 수 있다.
+    struct BatchMember {
+        var envID: String
+        var name: String
+        var text: String
+        var stopped: Bool
+        var outcome: RunOutcome?
     }
 
-    /// 아직 끝나지 않은 묶음은 건너뛴다(다음 상태에서 다시 본다). 토글이 꺼져 있으면 처리만 한다.
-    /// 실패를 캐릭터와 같은 기준(pose == .failure)으로 센다. 알림은 "실패"인데 캐릭터는 갸웃이면 같은 결과를 다르게 부른다.
-    /// 누르면 실패한 첫 환경(없으면 통과가 아닌 첫 환경)과 환경 비교 절을 보인다.
+    /// 사용자가 멈춘 환경은 "중단됨", 그 밖은 팝오버 행 문구와 같은 말. 이 묶음이 낸 결과가 아니면 nil.
+    static func batchMember(envID: String, name: String, batchID: String, batch: BatchState,
+                            snapshot: RunSnapshot) -> BatchMember? {
+        if batch.cancelledEnvIDs.contains(envID) {
+            return BatchMember(envID: envID, name: name, text: "중단됨", stopped: true, outcome: nil)
+        }
+        guard snapshot.batchIDs[envID] == batchID, snapshot.runIDs[envID] == batch.runIDs[envID],
+              let outcome = snapshot.results[envID] else { return nil }
+        if skipReason(outcome) != nil {
+            return BatchMember(envID: envID, name: name, text: "중단됨", stopped: true, outcome: outcome)
+        }
+        return BatchMember(envID: envID, name: name, text: ResultPresentation.outcomeStatus(outcome).text,
+                           stopped: false, outcome: outcome)
+    }
+
+    /// 아직 끝나지 않은 묶음은 건너뛴다(다음 상태에서 다시 본다). 시작 시각 순, 같으면 묶음 id 순.
     static func batchDecisions(registry: Registry, snapshot: RunSnapshot, groups: [String: BatchState],
                                handled: Set<String>, enabled: Bool) -> [NotificationDecision] {
-        var envIndex: [String: (project: Project, env: PMHEnvironment)] = [:]
-        for project in registry.projects { for env in project.environments where envIndex[env.id] == nil {
-            envIndex[env.id] = (project, env)
-        } }
-        var result: [NotificationDecision] = []
-        let ordered = groups.sorted { ($0.value.startedAt, $0.key) < ($1.value.startedAt, $1.key) }
-        for (batchID, batch) in ordered where batch.isFinished && !handled.contains(batchID) {
-            // 등록에서 빠진 환경은 알릴 대상이 없어 뺀다. 모두 빠졌으면 결정하지 않는다.
-            let members = batch.envIDs.filter { envIndex[$0] != nil }
-            guard let firstEnv = members.first, let projectEntry = envIndex[firstEnv] else { continue }
-            let project = registry.projects.first { $0.path == batch.projectPath } ?? projectEntry.project
-            let covered = batch.envIDs.compactMap { batch.runIDs[$0] }
-            let lines = members.compactMap { envID -> (envID: String, name: String, text: String, stopped: Bool,
-                                                         outcome: RunOutcome?)? in
-                guard let status = batchMemberStatus(envID: envID, batchID: batchID, batch: batch, snapshot: snapshot)
-                else { return nil }
-                return (envID, envIndex[envID]!.env.name, status.text, status.stopped, status.outcome)
-            }
-            if !enabled {
-                result.append(.skip(runID: batchID, envID: firstEnv, reason: disabledReason, covered: covered))
-                continue
-            }
-            // 모두 사용자가 멈췄거나 이 묶음 결과가 하나도 남지 않았으면 요약할 것이 없어 보내지 않는다.
-            if lines.allSatisfy(\.stopped) {
-                result.append(.skip(runID: batchID, envID: firstEnv, reason: interruptedReason, covered: covered))
-                continue
-            }
-            let poses = lines.map { $0.outcome.map(CharacterPresentation.pose(for:)) }
-            let total = lines.count
-            let failed = poses.filter { $0 == .failure }.count
-            let passed = poses.filter { $0 == .success }.count
-            let head: String
-            if failed > 0 { head = "\(total)개 환경 중 \(failed)개 실패" }
-            else if passed == total { head = "\(total)개 환경 통과" }
-            else { head = "\(total)개 환경 중 \(passed)개 통과" }
-            let focus = zip(lines, poses).first { $0.1 == .failure }?.0.envID
-                ?? zip(lines, poses).first { $0.1 != .success }?.0.envID
-                ?? firstEnv
-            let body = lines.map { "\($0.name) \($0.text)" }.joined(separator: " · ")
-            result.append(.send(CompletionNotice(identifier: batchID, envID: focus, title: "\(head) · \(project.name)",
-                                                 body: body, showsComparison: true, coveredRunIDs: covered)))
+        let index = registry.environmentIndex()
+        return groups.sorted { ($0.value.startedAt, $0.key) < ($1.value.startedAt, $1.key) }
+            .filter { $0.value.isFinished && !handled.contains($0.key) }
+            .compactMap { batchDecision(batchID: $0.key, batch: $0.value, registry: registry, index: index,
+                                        snapshot: snapshot, enabled: enabled) }
+    }
+
+    /// 끝난 묶음 하나의 결정. 등록에서 빠진 환경은 알릴 대상이 없어 빼고, 모두 빠졌으면 결정하지 않는다(nil).
+    /// 토글이 꺼져 있으면 처리만 한다.
+    static func batchDecision(batchID: String, batch: BatchState, registry: Registry, index: EnvironmentIndex,
+                              snapshot: RunSnapshot, enabled: Bool) -> NotificationDecision? {
+        let memberIDs = batch.envIDs.filter { index.contains($0) }
+        guard let firstEnv = memberIDs.first, let firstEntry = index[firstEnv] else { return nil }
+        let covered = batch.envIDs.compactMap { batch.runIDs[$0] }
+        if !enabled {
+            return .skip(runID: batchID, envID: firstEnv, reason: disabledReason, covered: covered)
         }
-        return result
+        let members = memberIDs.compactMap {
+            batchMember(envID: $0, name: index[$0]!.env.name, batchID: batchID, batch: batch, snapshot: snapshot)
+        }
+        // 모두 사용자가 멈췄거나 이 묶음 결과가 하나도 남지 않았으면 요약할 것이 없어 보내지 않는다.
+        if members.allSatisfy(\.stopped) {
+            return .skip(runID: batchID, envID: firstEnv, reason: interruptedReason, covered: covered)
+        }
+        let poses = members.map { $0.outcome.map(CharacterPresentation.pose(for:)) }
+        // 누르면 이 환경과 환경 비교 절을 보인다.
+        let focus = CharacterPresentation.batchFocus(envIDs: members.map(\.envID), poses: poses) ?? firstEnv
+        let project = registry.projects.first { $0.path == batch.projectPath } ?? firstEntry.project
+        let body = members.map { "\($0.name) \($0.text)" }.joined(separator: " · ")
+        return .send(CompletionNotice(identifier: batchID, envID: focus,
+                                      title: "\(batchHeadline(poses: poses)) · \(project.name)",
+                                      body: body, showsComparison: true, coveredRunIDs: covered))
+    }
+
+    /// 실패를 캐릭터와 같은 기준(pose == .failure)으로 센다. 알림은 "실패"인데 캐릭터는 갸웃이면 같은 결과를 다르게 부른다.
+    static func batchHeadline(poses: [CharacterPose?]) -> String {
+        let total = poses.count
+        let failed = poses.filter { $0 == .failure }.count
+        let passed = poses.filter { $0 == .success }.count
+        if failed > 0 { return "\(total)개 환경 중 \(failed)개 실패" }
+        if passed == total { return "\(total)개 환경 통과" }
+        return "\(total)개 환경 중 \(passed)개 통과"
     }
 
     /// 거부(denied)일 때만 보인다. notDetermined는 앱이 곧 요청하고 unknown은 아직 읽기 전이라,

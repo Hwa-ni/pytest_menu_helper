@@ -79,30 +79,43 @@ public enum CharacterPresentation {
     /// 우선순위: 살아 있음을 확인한 실행(가장 나중에 시작한 것), 없으면 끝난 결과와 상태 확인 불가 실행 중 가장 나중 것.
     /// 상태 확인 불가 실행(구버전 플러그인, pid 없음)을 달리기로 보이지 않는 이유: 이미 끝났을 수도 있다.
     public static func state(registry: Registry, snapshot: RunSnapshot) -> CharacterState {
-        // 등록 순서를 그대로 쓴다. 시각이 같을 때 먼저 등록한 환경을 고르기 위함이다.
-        var envs: [String: (project: Project, env: PMHEnvironment)] = [:]
-        var order: [String] = []
-        for project in registry.projects {
-            for env in project.environments where envs[env.id] == nil {
-                envs[env.id] = (project, env)
-                order.append(env.id)
-            }
-        }
+        let index = registry.environmentIndex()
+        // 이 묶음에 든 앱 실행과 결과는 낱개 후보에서 빼고 묶음 후보 하나로 센다.
+        let groups = snapshot.batches.filter { isGroup($0.value, registered: index) }
+        return liveState(index: index, groups: groups, snapshot: snapshot)
+            ?? latestFinishedState(index: index, groups: groups, snapshot: snapshot)
+            ?? .idle
+    }
 
-        // 이 묶음에 든 앱 실행과 결과는 아래 낱개 후보에서 빼고 묶음 후보 하나로 센다.
-        let groups = snapshot.batches.filter { isGroup($0.value, registered: envs) }
+    // MARK: 살아 있는 실행
 
-        // 1. 살아 있는 실행. batchID가 있으면 묶음 후보다(나머지 값은 batchState가 정한다).
-        struct Live {
-            var envID: String
-            var runID: String
-            var startedAt: Date
-            var terminal: Bool
-            var text: String
-            var batchID: String? = nil
+    private enum LiveRun {
+        /// 나머지 값은 runningBatchState가 정한다.
+        case batch(id: String, batch: BatchState)
+        case single(envID: String, runID: String, text: String)
+    }
+
+    /// 가장 나중에 시작한 살아 있는 실행. 고른 낱개 실행의 환경이 등록에 없으면 nil이라 끝난 결과로 넘어간다.
+    private static func liveState(index: EnvironmentIndex, groups: [String: BatchState],
+                                  snapshot: RunSnapshot) -> CharacterState? {
+        let runs = liveRuns(index: index, groups: groups, snapshot: snapshot)
+        // max(by:)는 같은 값이면 먼저 나온 것을 남겨, 시각이 같으면 앞에 넣은 후보가 이긴다.
+        guard let latest = runs.max(by: { $0.startedAt < $1.startedAt }) else { return nil }
+        switch latest.run {
+        case .batch(let id, let batch):
+            return runningBatchState(id: id, batch: batch, index: index, snapshot: snapshot)
+        case .single(let envID, let runID, let text):
+            guard let entry = index[envID] else { return nil }
+            // key는 실행 id만 쓴다. 진행 글씨가 바뀌어도 달리기 애니메이션이 끊기지 않는다.
+            return CharacterState(pose: .running, label: text, envID: envID, key: "run:\(runID)",
+                                  help: "\(entry.env.name) · \(text)")
         }
-        var live: [Live] = []
-        // 실행 중인 묶음을 맨 앞에 넣는다. 시작 시각이 같으면 묶음이 이긴다(max(by:)는 먼저 나온 것을 남긴다).
+    }
+
+    /// 넣는 순서가 같은 시각일 때의 승자를 정한다: 실행 중인 묶음, 앱 실행, 상태를 아는 터미널 실행.
+    private static func liveRuns(index: EnvironmentIndex, groups: [String: BatchState],
+                                 snapshot: RunSnapshot) -> [(startedAt: Date, run: LiveRun)] {
+        var runs: [(startedAt: Date, run: LiveRun)] = []
         // 묶음 id 순서로 넣어 같은 시각의 두 묶음 사이에서도 결과가 흔들리지 않게 한다.
         // 프로세스를 띄운 멤버가 있는 묶음만 넣는다. 멤버가 모두 차례 기다림인 묶음이 이기면
         // "N개 환경 실행 중"으로 달리며 실제로 도는 낱개 실행을 가린다.
@@ -110,79 +123,85 @@ public enum CharacterPresentation {
             && batch.envIDs.contains(where: { env in
                 snapshot.actives[env].map { $0.batchID == id && !$0.isQueued } ?? false
             }) {
-            live.append(Live(envID: "", runID: "", startedAt: batch.startedAt, terminal: false, text: "", batchID: id))
+            runs.append((batch.startedAt, .batch(id: id, batch: batch)))
         }
-        // 앱 실행이 여럿일 수 있어 모두 넣고 "가장 나중 것" 규칙으로 고른다. 등록 순서로 넣어 같은 시각이면 먼저 등록한 환경이 이긴다.
+        // 앱 실행이 여럿일 수 있어 모두 넣는다. 등록 순서로 넣어 같은 시각이면 먼저 등록한 환경이 이긴다.
         // 차례 기다림은 프로세스가 없어 달리기가 사실이 아니므로 넣지 않는다.
-        for envID in order {
+        for envID in index.order {
             guard let active = snapshot.actives[envID], !active.isQueued else { continue }
             // 묶음 실행은 묶음 후보로 이미 들어갔다.
             if let id = active.batchID, groups[id] != nil { continue }
             // 시작 시각이 없으면(테스트에서 만든 값) 가장 늦은 것으로 본다. 앱이 띄운 실행은 지금 돈다는 것이 확실하다.
-            live.append(Live(envID: active.envID, runID: active.runID, startedAt: active.startedAt ?? .distantFuture,
-                             terminal: false, text: ResultPresentation.activeStatusText(active)))
+            runs.append((active.startedAt ?? .distantFuture,
+                         .single(envID: active.envID, runID: active.runID,
+                                 text: ResultPresentation.activeStatusText(active))))
         }
-        var unknown: [ExternalActive] = []
-        for envID in order {
-            guard let ext = snapshot.external[envID] else { continue }
-            if ext.statusKnown {
-                live.append(Live(envID: envID, runID: ext.runID, startedAt: ext.startedAt ?? .distantPast,
-                                 terminal: true, text: ResultPresentation.externalStatusText(ext)))
-            } else {
-                unknown.append(ext)
-            }
+        for envID in index.order {
+            guard let ext = snapshot.external[envID], ext.statusKnown else { continue }
+            runs.append((ext.startedAt ?? .distantPast,
+                         .single(envID: envID, runID: ext.runID, text: ResultPresentation.externalStatusText(ext))))
         }
-        // max(by:)는 같은 값이면 먼저 나온 것을 남겨, 시각이 같으면 앞에 넣은 앱 실행이 이긴다.
-        if let latest = live.max(by: { $0.startedAt < $1.startedAt }) {
-            if let id = latest.batchID, let batch = groups[id] {
-                return runningBatchState(id: id, batch: batch, envs: envs, snapshot: snapshot)
-            }
-            if let entry = envs[latest.envID] {
-                // key는 실행 id만 쓴다. 진행 글씨가 바뀌어도 달리기 애니메이션이 끊기지 않는다.
-                return CharacterState(pose: .running, label: latest.text, envID: latest.envID, key: "run:\(latest.runID)",
-                                      help: "\(entry.env.name) · \(latest.text)")
-            }
-        }
+        return runs
+    }
 
-        // 2. 끝난 결과와 상태 확인 불가 실행 중 가장 나중 것.
-        var best: (time: Date, state: CharacterState)?
-        // 끝난 묶음을 먼저 넣는다. 아래 비교가 >라 같은 시각이면 먼저 넣은 묶음이 남는다.
+    // MARK: 끝난 결과
+
+    /// 끝난 결과와 상태 확인 불가 실행 중 가장 나중 것. 하나도 없으면 nil.
+    private static func latestFinishedState(index: EnvironmentIndex, groups: [String: BatchState],
+                                            snapshot: RunSnapshot) -> CharacterState? {
+        // 넣는 순서(끝난 묶음, 결과, 상태 확인 불가 실행)가 같은 시각일 때의 승자를 정한다.
+        // 묶음은 묶음 id 순, 나머지는 등록 순이다. 알림마다 두 환경 사이를 오가지 않게 한다.
+        var candidates: [(time: Date, state: CharacterState)] = []
         for (id, batch) in groups.sorted(by: { $0.key < $1.key }) where batch.isFinished {
-            if let candidate = finishedBatchState(id: id, batch: batch, envs: envs, snapshot: snapshot),
-               best == nil || candidate.time > best!.time {
-                best = candidate
+            if let candidate = finishedBatchState(id: id, batch: batch, index: index, snapshot: snapshot) {
+                candidates.append(candidate)
             }
         }
-        for envID in order {
-            guard let outcome = snapshot.results[envID], let entry = envs[envID] else { continue }
-            // 같은 환경을 낱개로 다시 돌리면 batchIDs가 지워져 여기서 다시 센다.
-            if let id = snapshot.batchIDs[envID], groups[id] != nil { continue }
-            // 끝난 시각을 모르는 결과(이전 형식 값)는 가장 이른 것으로 본다.
-            let time = snapshot.finishedAt[envID] ?? .distantPast
-            let label = ResultPresentation.resultStatusText(outcome, source: snapshot.sources[envID])
-            let help = "\(entry.env.name) · \(label)"
-            // 다음 결과가 나오면 끝난 시각이 바뀌어 key도 바뀐다(애니메이션을 처음부터 다시 재생).
-            let key = "result:\(envID):\(time.timeIntervalSince1970)"
-            let candidate = CharacterState(pose: pose(for: outcome), label: label, envID: envID, key: key, help: help)
-            // >로 비교해 같은 시각이면 먼저 등록한 환경을 유지한다. 알림마다 두 환경 사이를 오가지 않게 한다.
-            if best == nil || time > best!.time { best = (time, candidate) }
+        candidates += index.order.compactMap {
+            resultCandidate(envID: $0, index: index, groups: groups, snapshot: snapshot)
         }
-        for ext in unknown {
-            guard let entry = envs[ext.envID] else { continue }
-            let time = ext.startedAt ?? .distantPast
-            let text = ResultPresentation.externalStatusText(ext)
-            let candidate = CharacterState(pose: .attention, label: text, envID: ext.envID,
-                                           key: "unknown:\(ext.runID)", help: "\(entry.env.name) · \(text)")
-            if best == nil || time > best!.time { best = (time, candidate) }
-        }
-        return best?.state ?? .idle
+        candidates += index.order.compactMap { snapshot.external[$0] }.filter { !$0.statusKnown }
+            .compactMap { unknownRunCandidate($0, index: index) }
+        // max(by:)는 같은 값이면 먼저 나온 것을 남긴다.
+        return candidates.max(by: { $0.time < $1.time })?.state
+    }
+
+    private static func resultCandidate(envID: String, index: EnvironmentIndex, groups: [String: BatchState],
+                                        snapshot: RunSnapshot) -> (time: Date, state: CharacterState)? {
+        guard let outcome = snapshot.results[envID], let entry = index[envID] else { return nil }
+        // 같은 환경을 낱개로 다시 돌리면 batchIDs가 지워져 여기서 다시 센다.
+        if let id = snapshot.batchIDs[envID], groups[id] != nil { return nil }
+        // 끝난 시각을 모르는 결과(이전 형식 값)는 가장 이른 것으로 본다.
+        let time = snapshot.finishedAt[envID] ?? .distantPast
+        let label = ResultPresentation.resultStatusText(outcome, source: snapshot.sources[envID])
+        // 다음 결과가 나오면 끝난 시각이 바뀌어 key도 바뀐다(애니메이션을 처음부터 다시 재생).
+        let key = "result:\(envID):\(time.timeIntervalSince1970)"
+        return (time, CharacterState(pose: pose(for: outcome), label: label, envID: envID, key: key,
+                                     help: "\(entry.env.name) · \(label)"))
+    }
+
+    private static func unknownRunCandidate(_ ext: ExternalActive,
+                                            index: EnvironmentIndex) -> (time: Date, state: CharacterState)? {
+        guard let entry = index[ext.envID] else { return nil }
+        let text = ResultPresentation.externalStatusText(ext)
+        return (ext.startedAt ?? .distantPast,
+                CharacterState(pose: .attention, label: text, envID: ext.envID, key: "unknown:\(ext.runID)",
+                               help: "\(entry.env.name) · \(text)"))
     }
 
     // MARK: 묶음
 
     /// 등록에서 빠진 환경만 남은 묶음을 따르면 제거한 환경의 결과가 캐릭터에 남아 보인다.
-    static func isGroup(_ batch: BatchState, registered: [String: (project: Project, env: PMHEnvironment)]) -> Bool {
-        batch.envIDs.count >= 2 && batch.envIDs.contains { registered[$0] != nil }
+    static func isGroup(_ batch: BatchState, registered: EnvironmentIndex) -> Bool {
+        batch.envIDs.count >= 2 && batch.envIDs.contains { registered.contains($0) }
+    }
+
+    /// 묶음을 누르면 보일 환경: 실패한 첫 환경, 없으면 통과가 아닌 첫 환경. 모두 통과면 nil이라 부르는 쪽이 기본값을 고른다.
+    /// 캐릭터와 알림이 같이 쓴다. 따로 두면 같은 묶음인데 캐릭터와 알림이 다른 환경을 연다.
+    /// 결과가 없는 멤버(pose nil)는 통과가 아닌 것으로 본다.
+    static func batchFocus(envIDs: [String], poses: [CharacterPose?]) -> String? {
+        let members = zip(envIDs, poses)
+        return members.first { $0.1 == .failure }?.0 ?? members.first { $0.1 != .success }?.0
     }
 
     /// 예: "pmh-3.9 · 실패 1". 결과는 이 묶음이 낸 것만 쓴다. 다른 실행 결과를 붙이면 "함께 돌린 결과"로 잘못 읽힌다.
@@ -205,16 +224,15 @@ public enum CharacterPresentation {
     /// 차례 기다림을 취소한 환경은 세지 않는다.
     /// key는 묶음 id만 써서 환경 하나가 끝나 글씨가 바뀌어도 달리기 애니메이션이 다시 시작하지 않는다.
     static func runningBatchState(id: String, batch: BatchState,
-                                  envs: [String: (project: Project, env: PMHEnvironment)],
-                                  snapshot: RunSnapshot) -> CharacterState {
-        let members = batch.envIDs.filter { envs[$0] != nil }
+                                  index: EnvironmentIndex, snapshot: RunSnapshot) -> CharacterState {
+        let members = batch.envIDs.filter { index.contains($0) }
         let counted = members.filter { !batch.cancelledEnvIDs.contains($0) }
         let done = counted.filter { batch.completedEnvIDs.contains($0) }.count
         let label = done == 0 ? "\(counted.count)개 환경 실행 중" : "\(counted.count)개 환경 중 \(done)개 끝남"
         let focus = members.first { snapshot.actives[$0].map { !$0.isQueued && $0.batchID == id } ?? false }
             ?? members.first
-        let project = members.first.flatMap { envs[$0]?.project.name } ?? ""
-        let lines = members.map { batchMemberLine(envID: $0, batchID: id, batch: batch, name: envs[$0]!.env.name,
+        let project = members.first.flatMap { index[$0]?.project.name } ?? ""
+        let lines = members.map { batchMemberLine(envID: $0, batchID: id, batch: batch, name: index[$0]!.env.name,
                                                   snapshot: snapshot) }
         return CharacterState(pose: .running, label: label, envID: focus, key: "batch:\(id)",
                               help: ([project.isEmpty ? label : "\(project) · \(label)"] + lines).joined(separator: "\n"))
@@ -222,11 +240,9 @@ public enum CharacterPresentation {
 
     /// 이 묶음이 낸 결과가 하나도 남지 않았으면(모두 취소, 또는 다른 실행으로 바뀜) nil.
     /// 취소한 환경이 있으면 모두 성공이어도 점프하지 않는다. 실행하지 않은 환경이 있는데 점프하면 "모두 통과"로 읽힌다.
-    /// 클릭하면 실패한 첫 환경, 없으면 통과가 아닌 첫 환경을 보여 준다.
-    static func finishedBatchState(id: String, batch: BatchState,
-                                   envs: [String: (project: Project, env: PMHEnvironment)],
+    static func finishedBatchState(id: String, batch: BatchState, index: EnvironmentIndex,
                                    snapshot: RunSnapshot) -> (time: Date, state: CharacterState)? {
-        let members = batch.envIDs.filter { envs[$0] != nil }
+        let members = batch.envIDs.filter { index.contains($0) }
         let mine = members.filter { snapshot.batchIDs[$0] == id && snapshot.results[$0] != nil }
         guard !mine.isEmpty else { return nil }
         let cancelled = members.filter { batch.cancelledEnvIDs.contains($0) }
@@ -244,12 +260,10 @@ public enum CharacterPresentation {
         } else {
             pose = .attention; label = "\(total)개 환경 중 \(passed)개 통과"
         }
-        let focus = zip(mine, poses).first { $0.1 == .failure }?.0
-            ?? zip(mine, poses).first { $0.1 != .success }?.0
-            ?? mine.first
+        let focus = batchFocus(envIDs: mine, poses: poses) ?? mine.first
         let time = batch.finishedAt ?? mine.compactMap { snapshot.finishedAt[$0] }.max() ?? .distantPast
-        let project = envs[mine[0]]?.project.name ?? ""
-        let lines = members.map { batchMemberLine(envID: $0, batchID: id, batch: batch, name: envs[$0]!.env.name,
+        let project = index[mine[0]]?.project.name ?? ""
+        let lines = members.map { batchMemberLine(envID: $0, batchID: id, batch: batch, name: index[$0]!.env.name,
                                                   snapshot: snapshot) }
         // key에 끝난 시각을 넣는다. 같은 묶음 값이 다시 와도 넘어지는 동작을 다시 재생하지 않는다.
         let state = CharacterState(pose: pose, label: label, envID: focus,
