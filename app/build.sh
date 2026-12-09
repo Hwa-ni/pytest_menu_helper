@@ -14,8 +14,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/PMHApp" "$APP/Contents/MacOS/PMHApp"
 cp "$APP_DIR/Info.plist" "$APP/Contents/Info.plist"
-# 플러그인 설치 명령에 넣을 이 저장소 경로를 번들에 기록한다.
-/usr/libexec/PlistBuddy -c "Add :PMHRepoPath string $REPO" "$APP/Contents/Info.plist"
+# 플러그인 설치 명령에 넣을 설치 대상을 번들에 기록한다. 기본은 이 저장소 경로다.
+# 배포용 빌드(CI)는 PMH_PLUGIN_SOURCE에 git 주소를 넘긴다. 빌드한 컴퓨터의 경로가 앱에 남지 않게 하려는 것이다.
+PLUGIN_SOURCE="${PMH_PLUGIN_SOURCE:-$REPO}"
+/usr/libexec/PlistBuddy -c "Add :PMHRepoPath string $PLUGIN_SOURCE" "$APP/Contents/Info.plist"
 # 메뉴 아이콘 원본은 수정하지 않고 복사만 한다.
 cp "$REPO/assets/mascot-fox-menubar.svg" "$APP/Contents/Resources/"
 cp "$REPO/assets/mascot-fox-menubar@2x.png" "$APP/Contents/Resources/"

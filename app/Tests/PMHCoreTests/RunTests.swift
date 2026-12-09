@@ -237,6 +237,12 @@ private final class Fixture {
         sleep 0.6
         ev test_report ',"nodeid":"a","phase":"teardown"'; ev test_report ',"nodeid":"b","phase":"teardown"'
         ev session_finish ',"exit_code":1' ;;
+      # ok와 같지만 3초 동안 0/2에 머문다. 동시 실행이 겹친 순간을 보는 테스트용이다(0.6초면 느린 CI에서 겹침을 놓친다).
+      slow)
+        ev session_start; ev session_collected ',"nodeids":["a","b"]'
+        sleep 3
+        ev test_report ',"nodeid":"a","phase":"teardown"'; ev test_report ',"nodeid":"b","phase":"teardown"'
+        ev session_finish ',"exit_code":1' ;;
       # hang·intexit는 끝없이 도는 대신 60초 뒤 스스로 끝난다. 테스트 프로그램이 비정상 종료해
       # 정리 코드가 돌지 못해도 가짜 pytest가 영원히 남지 않게 하는 마지막 안전장치다(테스트는 모두 60초 안에 끝난다).
       hang)
@@ -563,14 +569,14 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
 
     /// 1. 두 환경을 동시에 시작하면 둘 다 받아들이고, 실제로 겹쳐 돈 뒤 각자 결과를 남긴다.
     @Test func twoEnvironmentsRunConcurrently() async throws {
-        let fx = try Fixture(mode: "ok", aggregate: ControllerTests.aggJSON)
+        let fx = try Fixture(mode: "slow", aggregate: ControllerTests.aggJSON)
         let c = fx.controller()
         guard case .started(let runA) = c.start(envID: "a", pythonPath: fx.python.path, projectPath: fx.project.path),
               case .started(let runB) = c.start(envID: "b", pythonPath: fx.python.path, projectPath: fx.project.path) else {
             Issue.record("두 환경 모두 시작해야 합니다"); return
         }
         #expect(runA != runB)
-        // 두 실행이 같은 순간에 함께 "실행 중"이었는지 본다(가짜 ok는 0.6초 동안 0/2에 머문다).
+        // 두 실행이 같은 순간에 함께 "실행 중"이었는지 본다(가짜 slow는 3초 동안 0/2에 머문다).
         #expect(await waitUntil {
             let s = c.snapshot
             return s.actives["a"]?.phase == .running(done: 0, total: 2) && s.actives["b"]?.phase == .running(done: 0, total: 2)
@@ -734,11 +740,13 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
         #expect(await waitUntil { c.snapshot.results["c"] != nil })
         let fm = FileManager.default
+        // 정리는 결과를 낸 뒤에 돈다(RunController.complete). 결과만 보고 바로 확인하면 느린 CI에서 정리 전에 본다.
+        // 오래된 파일이 지워질 때까지 기다린 뒤에 보호한 파일을 확인해야 정리 후 상태를 본다.
+        #expect(await waitUntil { old.allSatisfy { !fm.fileExists(atPath: $0.path) } }, "오래된 파일은 지워야 합니다")
         for run in [runA, runB, runC] {
             #expect(fm.fileExists(atPath: fx.paths.eventsFile(runID: run).path), "이벤트 파일이 지워짐: \(run)")
             #expect(fm.fileExists(atPath: fx.paths.logFile(runID: run).path), "로그 파일이 지워짐: \(run)")
         }
-        for u in old { #expect(!fm.fileExists(atPath: u.path), "오래된 파일은 지워야 합니다") }
         // 지워진 파일 때문에 진행을 잃지 않았다(a·b는 여전히 0/1).
         #expect(c.snapshot.actives["a"]?.phase == .running(done: 0, total: 1))
         c.stopAll()

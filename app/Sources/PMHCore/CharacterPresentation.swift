@@ -274,7 +274,8 @@ public enum CharacterPresentation {
         let mine = members.filter { snapshot.batchIDs[$0] == id && snapshot.results[$0] != nil }
         guard !mine.isEmpty else { return nil }
         let cancelled = members.filter { batch.cancelledEnvIDs.contains($0) }
-        let poses = mine.map { pose(for: snapshot.results[$0]!) }
+        // 아래 지역 상수 pose가 이 함수를 가려 Swift 6.3에서 컴파일 실패하므로 Self로 지정한다.
+        let poses = mine.map { Self.pose(for: snapshot.results[$0]!) }
         let total = mine.count + cancelled.count
         let failed = poses.filter { $0 == .failure }.count
         let passed = poses.filter { $0 == .success }.count

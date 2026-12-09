@@ -1,0 +1,82 @@
+# push마다 Python·Swift 테스트를 돌리고 .app을 만들어 Actions 아티팩트로 올린다.
+# v로 시작하는 태그를 push하면 같은 .app zip을 GitHub Release에 붙인다.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    # 플러그인을 쓰는 곳이 macOS다. ubuntu-latest(26.04)에는 3.9 설치본도 없다.
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        # 지원 하한(3.9)과 로컬에서 확인하는 버전(3.12, 3.13)
+        python: ["3.9", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pytest
+
+  app:
+    name: macOS app
+    runs-on: macos-26
+    env:
+      # 앱이 보여 주는 플러그인 설치 명령에 들어갈 주소. 이 앱과 같은 커밋(태그)의 플러그인을 가리킨다.
+      PMH_PLUGIN_SOURCE: git+${{ github.server_url }}/${{ github.repository }}@${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: app/test.sh
+      - run: app/build.sh
+      - name: 앱에 빌드 경로가 남지 않았는지 확인
+        run: |
+          recorded=$(/usr/libexec/PlistBuddy -c "Print :PMHRepoPath" "$HOME/.pmh-build/PytestMenuHelper.app/Contents/Info.plist")
+          echo "PMHRepoPath=$recorded"
+          test "$recorded" = "$PMH_PLUGIN_SOURCE"
+      - name: zip으로 묶기
+        # ditto는 서명과 확장 속성을 보존한다. zip 명령으로 묶으면 서명이 깨질 수 있다.
+        run: ditto -c -k --keepParent "$HOME/.pmh-build/PytestMenuHelper.app" PytestMenuHelper.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: PytestMenuHelper
+          path: PytestMenuHelper.zip
+          retention-days: 14
+          # 실패한 작업만 다시 돌릴 때 같은 이름 아티팩트와 부딪히지 않게 한다.
+          overwrite: true
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [python, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: PytestMenuHelper
+      - name: Release에 zip 붙이기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        # 다시 돌릴 때 Release가 이미 있으면 만들지 않고 zip만 바꿔 붙인다.
+        run: |
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes
+          gh release upload "$TAG" PytestMenuHelper.zip --repo "$REPO" --clobber
