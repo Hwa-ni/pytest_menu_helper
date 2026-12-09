@@ -40,83 +40,58 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 
 ## 요구 사항
 
-- macOS 13 이상. 이 Mac에서만 확인했습니다.
-- 앱 빌드: Swift 도구 모음(Command Line Tools로 충분하며 Xcode 프로젝트는 쓰지 않습니다).
-- 테스트 대상 환경: Python 3.9 이상, pytest 8.4 이상.
-- 이 저장소의 개발 환경 구성: [uv](https://docs.astral.sh/uv/). FastAPI 샘플을 돌리는 환경에는 FastAPI와 httpx도 필요합니다.
+- Apple Silicon Mac, macOS 13 이상
+- 테스트 대상 환경: Python 3.9 이상, pytest 8.4 이상
+- 플러그인 설치: [uv](https://docs.astral.sh/uv/)와 git
+- 직접 빌드할 때만: Swift 도구 모음(Command Line Tools로 충분합니다)
 
 ## 설치와 실행
 
-모든 명령은 저장소 루트에서 실행합니다.
+### 1. Release에서 받기
 
-### 1. 가상환경과 플러그인 설치
+1. [Releases](https://github.com/Hwa-ni/pytest_menu_helper/releases)에서 `PytestMenuHelper.zip`을 받아 풀고, `PytestMenuHelper.app`을 응용 프로그램 폴더로 옮겨 엽니다.
+2. 처음 열 때 "확인되지 않은 개발자" 경고가 뜨면 시스템 설정 > 개인정보 보호 및 보안에서 [그래도 열기]를 누릅니다(macOS 14 이하는 Finder에서 우클릭 > [열기]). ad-hoc 서명이라 공증을 받지 않았기 때문입니다.
+3. 결과를 볼 프로젝트의 가상환경에 플러그인을 설치합니다. 환경을 등록하면 앱이 같은 명령을 [명령 복사]로 보여 줍니다.
 
-시스템 Python을 바꾸지 않도록 저장소 밖 `~/.venvs/`에 uv로 가상환경을 만듭니다. `<이름>`은 원하는 이름으로 바꿉니다.
+```sh
+uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.1.0
+```
+
+플러그인을 설치하면 그 환경의 모든 pytest 실행이 `~/Library/Application Support/pytest-menu-helper/events/`에 기록됩니다. 환경변수 `PYTEST_MENU_DISABLE=1`을 주면 기록하지 않습니다.
+
+### 2. 직접 빌드하기
+
+저장소 루트에서 실행합니다. 시스템 Python을 바꾸지 않도록 저장소 밖 `~/.venvs/`에 가상환경을 만듭니다.
 
 ```sh
 uv venv --python 3.13 ~/.venvs/<이름>
 uv pip install --python ~/.venvs/<이름>/bin/python -e '.[dev]'
-```
-
-`.[dev]`는 플러그인에 pytest, FastAPI, httpx를 더해 설치합니다. 결과를 보고 싶은 프로젝트의 환경에는 플러그인만 설치해도 됩니다.
-
-```sh
-uv pip install --python <환경>/bin/python -e .
-```
-
-설치하면 `pytest11` entry point로 그 환경의 모든 pytest 실행이 `~/Library/Application Support/pytest-menu-helper/events/`에 기록됩니다. 환경변수 `PYTEST_MENU_DISABLE=1`을 주면 기록하지 않습니다.
-
-### 2. 앱 빌드와 실행
-
-```sh
 app/build.sh
 open ~/.pmh-build/PytestMenuHelper.app
 ```
 
-`app/build.sh`는 release로 빌드하고 `~/.pmh-build/PytestMenuHelper.app`을 만듭니다(ad-hoc 서명). 알림이 뜨려면 .app을 `open`으로 실행해야 합니다. 앱을 다시 시작하려면 다음을 실행합니다.
+- `.[dev]`는 플러그인에 pytest, FastAPI, httpx를 더해 설치합니다. 결과만 볼 다른 프로젝트 환경에는 `-e .`로 플러그인만 설치합니다.
+- `app/build.sh`는 `~/.pmh-build/PytestMenuHelper.app`을 만듭니다. 알림이 뜨려면 .app을 `open`으로 실행해야 합니다.
+- 빌드할 때 저장소 경로를 앱에 기록해 플러그인 설치 명령에 씁니다. 저장소를 옮기면 다시 빌드합니다.
 
-```sh
-pkill -x PMHApp; sleep 1.5; open ~/.pmh-build/PytestMenuHelper.app
-```
+### 3. 프로젝트와 환경 등록
 
-첫 실행 때 알림 권한 창이 뜨면 [허용]을 누릅니다. 창이 안 보이고 팝오버 맨 아래에 "알림이 꺼져 있습니다…"가 보이면 [설정 열기]로 시스템 설정 > 알림 > pytest Menu Helper에서 허용합니다.
-
-직접 빌드한 경우 저장소를 옮기거나 이름을 바꾸면 다시 빌드합니다. 빌드할 때 저장소 경로를 앱의 `Info.plist`(`PMHRepoPath`)에 기록하고, 앱이 보여 주는 플러그인 설치 명령이 그 경로를 쓰기 때문입니다.
-
-### 3. GitHub Actions가 만든 .app 받기
-
-직접 빌드하지 않고 CI가 만든 .app을 받을 수도 있습니다(`.github/workflows/ci.yml`).
-
-- 모든 브랜치 push마다 Python 테스트(3.9·3.12·3.13)와 Swift 테스트를 돌립니다. Swift 테스트가 통과하면 `PytestMenuHelper.zip`을 그 실행의 Artifacts에 14일간 올립니다.
-- `v`로 시작하는 태그(예: `v0.1.0`)를 push하면 모든 테스트가 통과한 뒤 같은 zip을 Releases에도 붙입니다.
-- 이 .app은 저장소 경로 대신 git 주소로 플러그인 설치 명령을 보여 줍니다. 주소 끝은 태그 빌드면 그 태그, 브랜치 빌드면 그 커밋입니다.
-- 앱이 보여 주는 설치 명령은 [uv](https://docs.astral.sh/uv/)와 git을 씁니다. 저장소를 받지 않은 Mac에도 이 둘은 있어야 합니다.
-- Apple Silicon(arm64) 전용이고 ad-hoc 서명입니다. 다른 Mac에서는 Gatekeeper(macOS 실행 차단 기능)가 막을 수 있습니다. 시스템 설정 > 개인정보 보호 및 보안에서 [그래도 열기]로 허용합니다(macOS 14 이하는 Finder에서 우클릭 > [열기]). 받은 .app을 다른 Mac에서 실행해 보지는 않았습니다.
-
-직접 빌드한 .app을 다른 Mac으로 복사해 가는 것도 같은 이유로 권하지 않습니다. 그 Mac에서 직접 빌드합니다.
-
-### 4. 프로젝트와 환경 등록
-
-1. 메뉴 막대의 여우 아이콘을 왼쪽 클릭해 팝오버를 엽니다.
-2. [+ 프로젝트]로 프로젝트 폴더를 고릅니다(저장소를 받았다면 예: `examples/slow_demo`). 이어서 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 고르고 [추가]를 누릅니다.
+1. 메뉴 막대의 여우 아이콘을 왼쪽 클릭해 팝오버를 엽니다. 알림 권한 창이 뜨면 [허용]을 누릅니다.
+2. [+ 프로젝트]로 프로젝트 폴더를 고르고, 이어서 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 고른 뒤 [추가]를 누릅니다.
 3. 환경 행이 "실행 전"이고 ▶가 켜져 있으면 준비 끝입니다. "조치 필요"면 [명령 복사]로 설치 명령을 복사해 터미널에서 실행한 뒤 "⋯ > 이 환경 다시 검사"를 누릅니다.
 
-여러 환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다(샘플은 `examples/multi_env_demo`). 프로젝트 폴더를 옮기거나 이름을 바꾸면 "프로젝트 폴더가 없습니다"와 [폴더 다시 지정]이 보입니다. 새 폴더를 고르면 등록한 환경은 그대로 두고 경로만 바뀝니다.
+여러 환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다. 저장소의 `examples/`에 시연용 샘플(`slow_demo`, `fastapi_demo`, `multi_env_demo`)이 있습니다.
 
-시연 순서는 [데모 대본](docs/DEMO.md)에 있습니다.
-
-### 5. 테스트 실행
+### 4. 테스트 실행(개발)
 
 ```sh
-~/.venvs/<이름>/bin/python -m pytest   # 플러그인 수집기와 집계기 테스트
+~/.venvs/<이름>/bin/python -m pytest   # 플러그인과 집계기 테스트
 app/test.sh                            # Swift 테스트
 ```
 
-`app/test.sh`의 추가 인자는 `swift test`에 넘어갑니다(예: `app/test.sh --filter RunTests`). 중간 산출물은 `~/.pmh-build/swiftpm`에 만들어 저장소 안에는 남지 않습니다.
+`app/test.sh`의 추가 인자는 `swift test`에 넘어갑니다(예: `app/test.sh --filter RunTests`). `v`로 시작하는 태그를 push하면 CI가 모든 테스트를 통과한 뒤 앱 zip을 Releases에 올립니다.
 
-### 수집과 집계만 확인하기
-
-앱 없이 플러그인과 집계기만 돌려 볼 수 있습니다. `.[dev]`를 설치한 환경의 Python으로 실행합니다(`.menu-events/`는 git이 무시합니다).
+앱 없이 수집과 집계만 돌려 볼 수도 있습니다. 예상 결과는 통과 1건, 실패 1건이고 pytest 종료 코드는 1입니다. 화면 없이 앱의 실행 로직을 돌리는 `pmh-run`은 [docs/APP.md](docs/APP.md)에 있습니다.
 
 ```sh
 mkdir -p .menu-events
@@ -124,12 +99,6 @@ mkdir -p .menu-events
   --menu-events .menu-events/demo.jsonl examples/fastapi_demo
 ~/.venvs/<이름>/bin/python -m pytest_menu_helper.aggregate .menu-events/demo.jsonl
 ```
-
-이 샘플의 예상 결과는 통과 1건, 실패 1건이고 pytest 종료 코드는 1입니다. 플러그인을 설치한 환경이면 `-p`와 `--menu-events` 없이도 자동으로 기록합니다. 화면 없이 앱의 실행 로직을 돌려 보는 `pmh-run`은 [docs/APP.md](docs/APP.md)의 "개발용 통합 검증" 절에 있습니다.
-
-### 앱에서 실행한 pytest의 환경
-
-`open`으로 띄운 앱은 `.zshrc` 등의 환경변수와 PATH를 받지 않고 가상환경도 활성화하지 않습니다. 환경변수나 외부 명령에 기대는 테스트는 앱에서만 실패할 수 있습니다.
 
 ## 결과 판정 규칙
 
@@ -148,8 +117,9 @@ mkdir -p .menu-events
 
 ## 지원 범위와 제한
 
-- macOS 13 이상. ad-hoc 서명이라 다른 Mac 배포와 공증은 하지 않았습니다.
-- Python 3.9 이상, pytest 8.4 이상. pytest 8.4 미만은 지원이 확인되지 않았습니다(공식 지원 아님). 설치 조건이 `pytest>=8.4`라서 pytest를 8.3.x로 고정한 프로젝트에는 일반 설치가 막힙니다. pytest 8.3.5로 고정된 FastAPI 프로젝트 한 곳에서 플러그인을 `--no-deps`로 강제 설치해 돌렸을 때 집계 결과가 pytest 요약과 같았습니다. 한 프로젝트·한 버전 사례입니다.
+- macOS 13 이상, Apple Silicon 전용. ad-hoc 서명이라 공증은 받지 않았습니다.
+- Python 3.9 이상, pytest 8.4 이상. 설치 조건이 `pytest>=8.4`라서 pytest를 8.3.x 이하로 고정한 프로젝트에는 설치되지 않습니다.
+- 앱에서 띄운 pytest는 `.zshrc` 등의 환경변수와 PATH를 받지 않고 가상환경도 활성화하지 않습니다. 환경변수나 외부 명령에 기대는 테스트는 앱에서만 실패할 수 있습니다.
 - 플러그인을 설치한 환경만 결과를 볼 수 있습니다. 없는 환경은 "조치 필요"와 설치 명령을 보이고 ▶를 끕니다.
 - 앱 실행은 한 환경에 1개, 앱 전체 10개까지 동시에 돕니다(터미널 실행은 따로 셉니다). 동시에 돌리면 프로젝트의 `.pytest_cache`를 같이 써서 `--lf`(직전 실패만 다시) 목록은 마지막에 끝난 환경 것이 남습니다.
 - 결과는 메모리에만 있어 앱을 다시 켜면 사라집니다. 앱을 켜기 전에 끝난 터미널 실행은 보이지 않습니다.
@@ -166,7 +136,6 @@ mkdir -p .menu-events
 - `examples/`: 시연용 샘플 프로젝트(`slow_demo`, `fastapi_demo`, `multi_env_demo`)
 - `tests/`: 플러그인과 집계기의 Python 테스트
 - `docs/`: 아래 문서와 스크린샷
-- `scripts/`: 문서 검사 스크립트(`check_markdown_bold.py`)
 
 ## 문서
 
