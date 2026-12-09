@@ -5,7 +5,7 @@ public struct PythonCandidate: Equatable {
     public var label: String
 }
 
-/// Python 후보 자동 제안. 파일 존재만 확인하며 프로젝트 안의 코드는 읽거나 실행하지 않는다.
+/// 파일 존재만 확인하고 프로젝트 안의 코드는 읽거나 실행하지 않는다.
 public enum PythonCandidates {
     public static func find(projectPath: String, homeDirectory: String = NSHomeDirectory(),
                             fileManager fm: FileManager = .default) -> [PythonCandidate] {

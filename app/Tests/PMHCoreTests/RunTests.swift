@@ -202,7 +202,7 @@ private final class Fixture {
     let paths: AppPaths
     let python: URL
     let project: URL
-    /// 이 픽스처로 만든 컨트롤러. 테스트가 끝나 픽스처가 사라질 때 자식을 모두 정리하려고 쥐고 있다.
+    /// 픽스처가 사라질 때 자식을 모두 정리하려고 쥐고 있다.
     private var controllers: [RunController] = []
 
     init(mode: String, aggregate: String = "") throws {
@@ -217,9 +217,8 @@ private final class Fixture {
     }
 
     // 실제 python 대신 쓰는 셸 스크립트. 인수가 -I면 집계 호출, 아니면 pytest 실행으로 본다.
-    // 동작은 mode-<환경 id> 파일이 있으면 그 값, 없으면 mode 파일 값을 따른다(9단계: 환경마다 다르게 돌리기 위함).
-    // 집계 출력은 agg-<스크립트 파일 이름>.json이 있으면 그 값, 없으면 agg.json이다. 집계 호출에는 PMH_ENV_ID가 없어서
-    // (앱이 집계기에 환경 변수를 넘기지 않는다) 환경마다 다른 판정을 주려면 python 경로(파일 이름)로 가려야 한다.
+    // 동작은 mode-<환경 id> 파일이 있으면 그 값, 없으면 mode 파일 값을 따른다.
+    // 집계 호출에는 PMH_ENV_ID가 없어서 환경마다 다른 판정을 주려면 python 파일 이름으로 가려야 한다(agg-<이름>.json).
     static let script = """
     #!/bin/sh
     here="$(dirname "$0")"
@@ -260,18 +259,14 @@ private final class Fixture {
     esac
     """
 
-    /// 테스트가 어떻게 끝나든(중간 실패로 일찍 return해도) 남은 가짜 pytest를 끝낸다.
-    /// 필요한 이유: 일반 stop은 work 큐의 지연 SIGKILL에 기대는데, 실패한 테스트는 stop을 부르기 전에 끝나거나
-    /// work 큐가 막혀(집계가 멈춘 경우) SIGKILL이 나가기 전에 테스트 프로그램이 끝날 수 있다. 그러면 SIGINT를
-    /// 무시하는 hang 자식이 launchd 밑으로 옮겨 계속 남는다(9단계에서 실제로 남았다).
-    /// stopForTermination은 work 큐를 거치지 않고 바로 SIGINT·SIGKILL을 보내므로 여기서 쓴다(대기 0초, 확인 최대 0.5초).
+    /// 테스트가 어떻게 끝나든 남은 가짜 pytest를 끝낸다. 일반 stop은 work 큐의 지연 SIGKILL에 기대는데,
+    /// 실패한 테스트는 그 전에 끝날 수 있어 SIGINT를 무시하는 hang 자식이 launchd 밑에 계속 남는다.
+    /// stopForTermination은 work 큐를 거치지 않고 바로 신호를 보낸다.
     deinit {
         for c in controllers { c.stopForTermination(timeout: 0) }
     }
 
-    /// 집계 결과가 다른 가짜 python을 하나 더 만든다(9단계: 환경마다 다른 판정).
-    /// - Parameters: name(새 파일 이름), aggregate(그 python으로 집계를 부르면 돌려줄 JSON).
-    /// - Returns: 새 가짜 python 경로. pytest 실행 동작은 원래 스크립트와 같다(mode 파일 규칙).
+    /// pytest 실행 동작은 원래 스크립트와 같고 집계 결과만 다르다.
     func python(named name: String, aggregate: String) throws -> URL {
         let url = dir.appendingPathComponent(name)
         try writeText(Fixture.script, to: url)
@@ -280,13 +275,11 @@ private final class Fixture {
         return url
     }
 
-    /// 한 환경만 다른 동작으로 돌린다. 매개변수: mode(ok, hang 등), env(환경 id).
     func setMode(_ mode: String, env: String) throws {
         try writeText(mode, to: dir.appendingPathComponent("mode-\(env)"))
     }
 
-    /// 매개변수: grace(낱개 중지 유예), limit(동시 실행 상한), keep(정리 때 남길 수),
-    /// notifyQueue·onChange(상태 알림을 받을 직렬 큐와 함수. 알림 순서를 보는 테스트만 넘긴다).
+    /// notifyQueue·onChange는 알림 순서를 보는 테스트만 넘긴다.
     func controller(grace: TimeInterval = 5, limit: Int = RunController.maxConcurrentRuns,
                     keep: Int = FileCleaner.defaultKeep,
                     notifyQueue: DispatchQueue = DispatchQueue(label: "test.notify"),
@@ -333,7 +326,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
         #expect(s.verdict == "failed" && s.title == "실패")
         #expect(RunOutcome.finished(s).title == "실패 · 통과 1 · 실패 1")
-        // 팝오버의 소요 시간 링이 쓰는 값. 프로세스를 띄운 뒤 끝날 때까지라 0 이상이어야 한다.
+        // 소요 시간은 프로세스를 띄운 뒤 끝날 때까지라 0 이상이어야 한다.
         #expect((c.snapshot.elapsed["env1"] ?? -1) >= 0)
         let log = try String(contentsOf: fx.paths.logFile(runID: runID), encoding: .utf8)
         #expect(log.contains("disable=[] menu=[]"))
@@ -342,15 +335,16 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(FileManager.default.fileExists(atPath: fx.paths.eventsFile(runID: runID).path))
     }
 
+    /// ok는 0/2에 0.6초만 머물러 느린 CI에서 그 순간을 놓친다.
     @Test func progressShowsDoneOverTotalWhileRunning() async throws {
-        let fx = try Fixture(mode: "ok", aggregate: Self.aggJSON)
+        let fx = try Fixture(mode: "slow", aggregate: Self.aggJSON)
         let c = fx.controller()
         _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)
         #expect(await waitUntil { c.snapshot.actives["e"]?.phase == .running(done: 0, total: 2) })
         #expect(await waitUntil { c.snapshot.actives.isEmpty })
     }
 
-    /// 한 환경에는 동시에 1건만 허용한다. 같은 환경을 다시 누르면 거절하고, 끝난 뒤에는 다시 시작할 수 있다.
+    /// 같은 환경을 다시 누르면 거절하고, 끝난 뒤에는 다시 시작할 수 있다.
     @Test func sameEnvironmentTwiceIsRejected() async throws {
         let fx = try Fixture(mode: "hang")
         let c = fx.controller(grace: 0.3)
@@ -367,7 +361,6 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
             Issue.record("결과: \(String(describing: c.snapshot.results["e1"]))"); return
         }
         #expect(t == .signal(9) && stopped)
-        // 끝난 뒤에는 다시 시작할 수 있다.
         if case .started = c.start(envID: "e1", pythonPath: fx.python.path, projectPath: fx.project.path) {} else {
             Issue.record("끝난 뒤에는 새 실행이 가능해야 합니다")
         }
@@ -452,12 +445,9 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-/// 앱 종료 전용 동기 중지(stopForTermination)를 확인한다.
-/// 핵심은 "반환한 시점에 이미 신호가 나갔고 자식이 끝났는가"이다. 앱은 반환 직후 프로세스를 끝내므로
-/// 비동기로 미뤄진 신호는 의미가 없다. 그래서 반환 직후의 상태를 바로 확인한다(기다리지 않음).
+/// 앱은 반환 직후 프로세스를 끝내므로 반환한 시점에 신호가 나갔고 자식이 끝났는지를 기다리지 않고 바로 확인한다.
 @Suite struct TerminationStopTests {
-    /// 자식 pid가 아직 살아 있는지(좀비 포함). 회수되기 전 좀비도 kill(pid, 0)이 성공하므로
-    /// "끝났다"는 판단은 Process.isRunning과 결과 기록으로 한다. 이 함수는 시작 확인에만 쓴다.
+    /// 회수 전 좀비도 kill(pid, 0)이 성공해 시작 확인에만 쓴다. 끝났는지는 Process.isRunning과 결과로 본다.
     private func alive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
     @Test func idleControllerReturnsImmediately() {
@@ -500,14 +490,12 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(t == .signal(9))
     }
 
-    /// 메인 스레드에서 불러도 끝나는지 확인한다(앱은 applicationWillTerminate에서 메인으로 부른다).
-    /// 종료 확인이 메인 런루프나 work 큐에 기대면 여기서 멈춘다.
+    /// 앱은 applicationWillTerminate에서 메인으로 부른다. 종료 확인이 메인 런루프나 work 큐에 기대면 여기서 멈춘다.
     @MainActor @Test func worksWhenCalledOnMainThread() async throws {
         let fx = try Fixture(mode: "hang")
         let c = fx.controller(grace: 60)
         _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)
-        // 진행 줄이 나올 때까지 기다린다. 가짜 스크립트가 SIGINT 무시(trap)를 걸기 전에 신호가 가면
-        // 기본 동작으로 바로 끝나 버려, 기다림과 SIGKILL 경로를 확인하지 못한다.
+        // trap이 걸리기 전에 신호가 가면 기본 동작으로 바로 끝나 SIGKILL 경로를 확인하지 못해 진행 줄을 기다린다.
         #expect(await waitUntil { c.snapshot.actives["e"]?.phase == .running(done: 0, total: 1) })
         #expect(pthread_main_np() != 0) // 정말 메인 스레드에서 부르는지(Thread.isMainThread는 async 문맥에서 쓸 수 없다)
         let t0 = Date()
@@ -520,7 +508,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         let fx = try Fixture(mode: "hang")
         let c = fx.controller(grace: 60)
         _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)
-        // 위 테스트와 같은 이유로 trap이 걸린 뒤(진행 줄이 나온 뒤)에 부른다.
+        // 위 테스트와 같은 이유로 진행 줄이 나온 뒤에 부른다.
         #expect(await waitUntil { c.snapshot.actives["e"]?.phase == .running(done: 0, total: 1) })
         let t0 = Date()
         #expect(c.stopForTermination(timeout: 1000))
@@ -544,7 +532,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-/// 결과 문구에 미실행 수가 나오는지 확인한다. 중지한 실행에서 수집 수와 합계가 안 맞는 이유를 보여 주기 위함이다.
+/// 중지한 실행에서 수집 수와 합계가 안 맞는 이유를 보여 주려고 미실행 수를 문구에 넣는다.
 @Suite struct NotRunTextTests {
     @Test func interruptedRunShowsNotRunCount() {
         let s = RunSummary(state: "interrupted", verdict: nil, exitCode: 2,
@@ -554,20 +542,18 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 
     @Test func zeroNotRunIsHidden() {
-        // 구버전 집계기처럼 not_run 키가 없거나 0이면 문구에 넣지 않는다.
+        // 구버전 집계기처럼 not_run이 없거나 0이면 넣지 않는다.
         let s = RunSummary(state: "completed", verdict: "passed", exitCode: 0, counts: ["passed": 3, "not_run": 0])
         #expect(s.countsText == "통과 3 · 실패 0")
     }
 }
 
-// MARK: 9단계 동시 실행(설계 5절 단위 테스트 1·2·3·7)
+// MARK: 동시 실행
 
-/// 여러 환경 동시 실행을 확인한다. 가짜 python은 mode-<환경 id> 파일로 환경마다 다르게 움직인다.
-/// 핵심: 한 환경의 시작·중지·실패가 그 환경 키만 바꾸고, 다른 환경의 실행·프로세스·진행은 그대로여야 한다.
+/// 한 환경의 시작·중지·실패가 그 환경 키만 바꾸고, 다른 환경의 실행·프로세스·진행은 그대로여야 한다.
 @Suite struct ConcurrentRunTests {
     private func alive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
-    /// 1. 두 환경을 동시에 시작하면 둘 다 받아들이고, 실제로 겹쳐 돈 뒤 각자 결과를 남긴다.
     @Test func twoEnvironmentsRunConcurrently() async throws {
         let fx = try Fixture(mode: "slow", aggregate: ControllerTests.aggJSON)
         let c = fx.controller()
@@ -576,7 +562,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
             Issue.record("두 환경 모두 시작해야 합니다"); return
         }
         #expect(runA != runB)
-        // 두 실행이 같은 순간에 함께 "실행 중"이었는지 본다(가짜 slow는 3초 동안 0/2에 머문다).
+        // 같은 순간에 둘 다 "실행 중"이었는지 본다(가짜 slow는 3초 동안 0/2에 머문다).
         #expect(await waitUntil {
             let s = c.snapshot
             return s.actives["a"]?.phase == .running(done: 0, total: 2) && s.actives["b"]?.phase == .running(done: 0, total: 2)
@@ -590,12 +576,10 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
         #expect(s.runIDs == ["a": runA, "b": runB])
         #expect(s.batchIDs.isEmpty && s.batches.isEmpty) // 낱개 실행은 묶음이 아니다
-        // 이벤트 파일도 실행마다 따로다.
         for run in [runA, runB] { #expect(FileManager.default.fileExists(atPath: fx.paths.eventsFile(runID: run).path)) }
     }
 
-    /// 1. 제한 초과: 낱개 start는 .limitReached로 거절하고, startAll은 넘치는 환경을 대기 줄에 넣었다가
-    /// 자리가 나면 자동으로 시작한다. 묶음은 모든 환경이 끝나야 끝난 것으로 본다.
+    /// 낱개 start는 상한에서 거절하고, startAll은 넘치는 환경을 대기 줄에 넣었다가 자리가 나면 시작한다.
     @Test func limitRejectsSingleStartAndStartAllQueuesThenAutoStarts() async throws {
         let fx = try Fixture(mode: "hang", aggregate: ControllerTests.aggJSON)
         try fx.setMode("ok", env: "c")
@@ -639,8 +623,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(s.batchIDs == ["a": batchID, "b": batchID, "c": batchID])
     }
 
-    /// ■로 대기를 취소하면 실행하지 않고 결과도 남기지 않는다. [모두 중지]는 대기 줄을 먼저 비워,
-    /// 실행 중인 것을 멈춘 뒤 대기 환경이 시작되지 않는다.
+    /// [모두 중지]는 대기 줄을 먼저 비워, 실행 중인 것을 멈춘 뒤 대기 환경이 시작되지 않는다.
     @Test func cancelQueuedAndStopAllNeverLaunchesQueued() async throws {
         let fx = try Fixture(mode: "hang", aggregate: ControllerTests.aggJSON)
         for env in ["b", "c", "d"] { try fx.setMode("ok", env: env) }
@@ -649,7 +632,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
                            projectPath: fx.project.path)
         let batchID = try #require(r.batchID)
         #expect(r.started == ["a"] && r.queued == ["b", "c", "d"])
-        // 대기 취소는 바로(동기로) 반영된다. 프로세스가 없으니 기다릴 것이 없다.
+        // 대기 취소는 프로세스가 없어 바로 반영된다.
         c.stop(envID: "d")
         #expect(c.snapshot.actives["d"] == nil)
         #expect(c.snapshot.batches[batchID]?.cancelledEnvIDs == ["d"])
@@ -657,7 +640,6 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         c.stopAll()
         #expect(c.snapshot.actives["b"] == nil && c.snapshot.actives["c"] == nil) // 대기 줄은 즉시 비었다
         #expect(await waitUntil { c.snapshot.actives.isEmpty })
-        // a가 끝난 뒤에도 b·c가 시작되지 않았는지, 조금 더 기다려 확인한다.
         try await Task.sleep(nanoseconds: 400_000_000)
         let s = c.snapshot
         #expect(s.actives.isEmpty && c.childPIDs.isEmpty)
@@ -666,12 +648,12 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
             Issue.record("a 결과: \(String(describing: s.results["a"]))"); return
         }
         #expect(t == .signal(9) && stopped)
-        // 결과가 남은 a가 묶음을 가리키므로 묶음은 지워지지 않고 끝남으로 남는다.
+        // 결과가 남은 a가 묶음을 가리켜 묶음은 끝남으로 남는다.
         let batch = try #require(s.batches[batchID])
         #expect(batch.isFinished && batch.completedEnvIDs == ["a"] && batch.cancelledEnvIDs == ["b", "c", "d"])
     }
 
-    /// 2. 한 환경의 SIGKILL(스스로 kill -9)·launchFailed·stop이 다른 환경의 상태·프로세스를 바꾸지 않는다.
+    /// 한 환경의 SIGKILL·launchFailed·stop이 다른 환경의 상태·프로세스를 바꾸지 않는다.
     @Test func failureStopAndLaunchFailureTouchOnlyTheirEnvironment() async throws {
         let fx = try Fixture(mode: "hang", aggregate: ControllerTests.aggJSON)
         try fx.setMode("killed", env: "k")
@@ -681,7 +663,6 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         let before = try #require(c.snapshot.actives["a"])
         let pidA = try #require(c.childPID(envID: "a"))
 
-        // SIGKILL로 끝나는 환경 k와, 폴더가 없어 시작하지 못하는 환경 x.
         _ = c.start(envID: "k", pythonPath: fx.python.path, projectPath: fx.project.path)
         _ = c.start(envID: "x", pythonPath: fx.python.path, projectPath: fx.dir.appendingPathComponent("nope").path)
         #expect(await waitUntil { c.snapshot.results["k"] != nil && c.snapshot.results["x"] != nil })
@@ -689,13 +670,12 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         guard case .incomplete(let tk, let stoppedK, _, _)? = s.results["k"] else { Issue.record("k: \(String(describing: s.results["k"]))"); return }
         #expect(tk == .signal(9) && !stoppedK)
         guard case .launchFailed? = s.results["x"] else { Issue.record("x: \(String(describing: s.results["x"]))"); return }
-        // a는 그대로다: 같은 실행, 같은 진행, 중지 표시 없음, 같은 자식이 살아 있고 결과도 없다.
         #expect(s.actives["a"] == before)
         #expect(c.childPID(envID: "a") == pidA && alive(pidA))
         #expect(s.results["a"] == nil && s.runIDs["a"] == nil)
         #expect(s.actives.keys.sorted() == ["a"])
 
-        // 이번에는 a를 멈춘다. 그 사이 시작한 b는 중지 표시도 결과도 없이 계속 돈다.
+        // a를 멈추는 동안 그 사이 시작한 b는 중지 표시도 결과도 없이 계속 돈다.
         _ = c.start(envID: "b", pythonPath: fx.python.path, projectPath: fx.project.path)
         #expect(await waitUntil { c.snapshot.actives["b"]?.phase == .running(done: 0, total: 1) })
         let pidB = try #require(c.childPID(envID: "b"))
@@ -707,13 +687,11 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(s.actives["b"]?.stopping == false && s.actives["b"]?.phase == .running(done: 0, total: 1))
         #expect(c.childPID(envID: "b") == pidB && alive(pidB))
         #expect(s.results["b"] == nil)
-        // 앞서 끝난 k·x 결과도 a 중지로 바뀌지 않았다.
         guard case .launchFailed? = s.results["x"] else { Issue.record("x가 바뀜"); return }
         c.stop(envID: "b")
         #expect(await waitUntil { c.snapshot.actives.isEmpty })
     }
 
-    /// 3. 한 실행이 끝나 오래된 파일을 정리할 때, 실행 중인 다른 실행들의 이벤트·로그 파일은 지우지 않는다.
     /// 실행 중인 hang 실행의 파일은 나중에 끝난 실행보다 오래돼서, 보호하지 않으면 keep=1에서 지워진다.
     @Test func cleanupProtectsEveryRunningRun() async throws {
         let fx = try Fixture(mode: "hang", aggregate: ControllerTests.aggJSON)
@@ -733,27 +711,25 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
         #expect(await waitUntil { c.snapshot.actives["a"]?.phase == .running(done: 0, total: 1)
                                   && c.snapshot.actives["b"]?.phase == .running(done: 0, total: 1) })
-        // a·b 파일이 c보다 확실히 오래되게 한다(수정 시각 해상도 차이로 순서가 섞이지 않게).
+        // 수정 시각 해상도 차이로 순서가 섞이지 않게 a·b 파일이 확실히 더 오래되게 한다.
         try await Task.sleep(nanoseconds: 100_000_000)
         guard case .started(let runC) = c.start(envID: "c", pythonPath: fx.python.path, projectPath: fx.project.path) else {
             Issue.record("c를 시작하지 못함"); return
         }
         #expect(await waitUntil { c.snapshot.results["c"] != nil })
         let fm = FileManager.default
-        // 정리는 결과를 낸 뒤에 돈다(RunController.complete). 결과만 보고 바로 확인하면 느린 CI에서 정리 전에 본다.
-        // 오래된 파일이 지워질 때까지 기다린 뒤에 보호한 파일을 확인해야 정리 후 상태를 본다.
+        // 정리는 결과를 낸 뒤에 돈다. 결과만 보고 바로 확인하면 느린 CI에서 정리 전 상태를 본다.
         #expect(await waitUntil { old.allSatisfy { !fm.fileExists(atPath: $0.path) } }, "오래된 파일은 지워야 합니다")
         for run in [runA, runB, runC] {
             #expect(fm.fileExists(atPath: fx.paths.eventsFile(runID: run).path), "이벤트 파일이 지워짐: \(run)")
             #expect(fm.fileExists(atPath: fx.paths.logFile(runID: run).path), "로그 파일이 지워짐: \(run)")
         }
-        // 지워진 파일 때문에 진행을 잃지 않았다(a·b는 여전히 0/1).
+        // 지워진 파일 때문에 진행을 잃지 않았다.
         #expect(c.snapshot.actives["a"]?.phase == .running(done: 0, total: 1))
         c.stopAll()
         #expect(await waitUntil { c.snapshot.actives.isEmpty })
     }
 
-    /// 3. 정리 함수 자체: 넘긴 실행 ID는 몇 개든 모두 남긴다.
     @Test func pruneAllProtectsEveryGivenRunID() throws {
         let paths = AppPaths(base: tempDir())
         try paths.ensureDirectories()
@@ -766,7 +742,6 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
                 try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1000 + Double(i))], ofItemAtPath: u.path)
             }
         }
-        // 가장 오래된 둘(ids[0], ids[1])을 보호하고 최신 1개만 남긴다.
         FileCleaner.pruneAll(paths, keep: 1, protecting: [ids[0], ids[1]])
         let fm = FileManager.default
         for (i, id) in ids.enumerated() {
@@ -777,24 +752,22 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-/// 테스트 픽스처가 사라질 때 남은 가짜 pytest를 정리하는지 확인한다(테스트가 중간에 실패해도 자식이 남지 않게).
+/// 테스트가 중간에 실패해도 가짜 pytest가 남지 않아야 한다.
 @Suite struct FixtureTeardownTests {
     @Test func leftoverChildIsKilledWhenFixtureGoesAway() async throws {
         var pid: pid_t = 0
         do {
-            // 중지하지 않고 끝나는 테스트를 흉내 낸다. SIGINT를 무시하는 hang 자식을 남겨 둔다.
+            // 중지하지 않고 끝나는 테스트를 흉내 내 SIGINT를 무시하는 자식을 남긴다.
             let fx = try Fixture(mode: "hang")
             let c = fx.controller(grace: 60)
             _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)
             #expect(await waitUntil { c.snapshot.actives["e"]?.phase == .running(done: 0, total: 1) })
             pid = try #require(c.childPID(envID: "e"))
         }
-        // 블록을 벗어나 픽스처가 해제되면 deinit의 stopForTermination이 SIGKILL까지 보낸다.
-        // 회수 전 좀비도 kill(pid, 0)이 성공하므로, ps로 그 pid가 살아 있는 fake-python인지 본다.
+        // 회수 전 좀비도 kill(pid, 0)이 성공해 ps로 살아 있는 fake-python인지 본다.
         #expect(await waitUntil(5) { !Self.isLiveFakePython(pid) })
     }
 
-    /// pid가 살아 있는(좀비 아님) fake-python 프로세스인지 ps로 확인한다.
     private static func isLiveFakePython(_ pid: pid_t) -> Bool {
         let ps = Process()
         ps.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -811,9 +784,8 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-/// 7. 앱 종료 때 여러 자식을 하나의 마감 시각 안에 정리한다.
+/// 앱 종료 때 여러 자식을 하나의 마감 시각 안에 정리한다.
 @Suite struct ConcurrentTerminationTests {
-    /// SIGINT를 무시하는 자식 3개: 마감 0.5초를 함께 기다리고 한꺼번에 SIGKILL한다.
     /// 자식마다 따로 기다리면 1.5초 이상 걸린다.
     @Test func ignoringChildrenShareOneDeadline() async throws {
         let fx = try Fixture(mode: "hang")
@@ -835,7 +807,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
     }
 
-    /// SIGINT로 끝나는 자식 3개: 모두에게 바로 신호가 가서 마감까지 가지 않고 돌아온다.
+    /// 모두에게 바로 신호가 가서 마감까지 가지 않고 돌아온다.
     @Test func sigintReachesEveryChildAtOnce() async throws {
         let fx = try Fixture(mode: "intexit")
         let c = fx.controller(grace: 60)
@@ -854,7 +826,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         }
     }
 
-    /// 종료는 대기 줄도 비운다. 실행 중인 것이 끝나도 대기하던 환경을 띄우지 않는다.
+    /// 실행 중인 것이 끝나도 대기하던 환경을 띄우지 않는다.
     @Test func terminationClearsQueueAndLaunchesNothing() async throws {
         let fx = try Fixture(mode: "hang", aggregate: ControllerTests.aggJSON)
         try fx.setMode("ok", env: "c")
@@ -873,14 +845,13 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-// MARK: 9단계 설계 5절 단위 5: 환경 B 결과가 환경 A 결과를 바꾸지 않음
+// MARK: 환경 B 결과가 환경 A 결과를 바꾸지 않음
 
 @Suite struct EnvironmentIsolationTests {
     static let failedJSON = "{\"state\":\"completed\",\"verdict\":\"failed\",\"exit_code\":1,\"args\":[],\"counts\":{\"passed\":1,\"failed\":1},\"tests\":[{\"nodeid\":\"t.py::v\",\"status\":\"failed\"},{\"nodeid\":\"t.py::s\",\"status\":\"passed\"}]}"
     static let passedJSON = "{\"state\":\"completed\",\"verdict\":\"passed\",\"exit_code\":0,\"args\":[],\"counts\":{\"passed\":2},\"tests\":[{\"nodeid\":\"t.py::v\",\"status\":\"passed\"},{\"nodeid\":\"t.py::s\",\"status\":\"passed\"}]}"
 
-    /// 실제 실행 경로(RunController): a는 실패, b는 통과하는 묶음을 돌린 뒤 b만 낱개로 다시 돌린다.
-    /// a의 결과·실행 ID·끝난 시각·묶음 ID는 그대로이고(회복으로 바뀌지 않음), 비교 표는 환경 차이로만 보여 준다.
+    /// b만 낱개로 다시 돌려도 a의 결과·실행 ID·끝난 시각·묶음 ID는 그대로다(회복으로 바뀌지 않음).
     @Test func otherEnvironmentRunNeverRewritesThisEnvironment() async throws {
         let fx = try Fixture(mode: "ok", aggregate: Self.failedJSON)
         let pythonB = try fx.python(named: "fake-python-b", aggregate: Self.passedJSON)
@@ -896,7 +867,6 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(sa.verdict == "failed" && sb.verdict == "passed" && sa.args == [])
         #expect(first.batchIDs == ["a": batchID, "b": batchID] && first.batches[batchID]?.isFinished == true)
 
-        // b를 낱개로 다시 돌려 통과. a의 키는 하나도 바뀌지 않는다.
         guard case .started(let rerun) = c.start(envID: "b", pythonPath: pythonB.path, projectPath: fx.project.path) else {
             Issue.record("b 다시 실행"); return
         }
@@ -906,10 +876,10 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(second.runIDs["a"] == first.runIDs["a"] && second.finishedAt["a"] == first.finishedAt["a"])
         #expect(second.elapsed["a"] == first.elapsed["a"] && second.batchIDs["a"] == batchID)
         #expect(second.batchIDs["b"] == nil) // b는 낱개 결과라 묶음에서 빠진다
-        // 묶음은 a의 결과가 아직 가리키므로 남는다(캐릭터·알림이 묶음 정보를 읽을 수 있게).
+        // a의 결과가 아직 가리키므로 묶음은 남는다.
         #expect(second.batches[batchID] != nil)
 
-        // 화면 값도 환경 키를 섞지 않는다: a 행은 여전히 실패, 비교는 "따로 실행"(묶음이 달라짐)과 a 실패·b 통과.
+        // 화면 값도 환경 키를 섞지 않는다.
         let envA = PMHEnvironment(id: "a", name: "A", pythonPath: fx.python.path)
         let envB = PMHEnvironment(id: "b", name: "B", pythonPath: pythonB.path)
         let project = Project(path: fx.project.path, environments: [envA, envB])
@@ -921,35 +891,32 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     }
 }
 
-// MARK: 9단계 리뷰 결함 1·2: 대기 줄 꺼내기와 중지의 순서, 알림 순서
+// MARK: 대기 줄 꺼내기와 중지의 순서, 알림 순서
 
-/// 알림으로 받은 상태를 모은다. notifyQueue(직렬)에서만 쓰고, 테스트는 notifyQueue.sync로 읽는다.
+/// notifyQueue(직렬)에서만 쓰고 테스트는 notifyQueue.sync로 읽는다.
 private final class SnapshotLog {
     var items: [RunSnapshot] = []
 }
 
 @Suite struct PromoteStopOrderTests {
-    /// 결함 1: 대기 줄에서 꺼낸 직후(launch가 돌기 전) stop(envID:)가 끼어들어도 중지가 사라지지 않는다.
-    /// 예전 코드는 꺼낸 실행의 launch를 잠금 밖·정리 뒤에 넣어서, 이 지점에서 부른 중지 작업이 launch보다 먼저 돌아
-    /// "문맥 없음"으로 끝나고 pytest가 그대로 떴다(가짜 intexit는 60초 동안 돈다). 지금은 launch가 먼저 큐에 있어
-    /// 중지가 바로 SIGINT를 보내고, b는 몇 초 안에 중단 결과로 끝난다. 묶음도 정상으로 끝남 판정을 받는다.
+    /// 대기 줄에서 꺼낸 직후 stop(envID:)가 끼어들어도 중지가 사라지지 않는다. launch가 잠금 밖에서 큐에 들어가면
+    /// 중지 작업이 먼저 돌아 "문맥 없음"으로 끝나고 pytest가 그대로 뜬다(가짜 intexit는 60초 동안 돈다).
     @Test func stopRightAfterPromoteIsNotLost() async throws {
         let fx = try Fixture(mode: "ok", aggregate: ControllerTests.aggJSON)
         try fx.setMode("intexit", env: "b")
         let c = fx.controller(grace: 0.3, limit: 1)
-        // 꺼낸 환경이 b면 그 자리에서 중지한다. 화면에서는 아직 "차례 기다림"으로 보이는 행의 ■나 [모두 중지]에 해당한다.
-        // weak로 잡는 이유: 컨트롤러가 이 클로저를 쥐고 있어 강하게 잡으면 서로를 놓지 않는다.
+        // 화면에서는 아직 "차례 기다림"으로 보이는 행의 ■에 해당한다.
+        // 컨트롤러가 이 클로저를 쥐고 있어 강하게 잡으면 서로를 놓지 않는다.
         c.testHookAfterPromote = { [weak c] promoted in if promoted.contains("b") { c?.stop(envID: "b") } }
         let r = c.startAll(envs: ["a", "b"].map { RunTarget(envID: $0, pythonPath: fx.python.path) },
                            projectPath: fx.project.path)
         let batchID = try #require(r.batchID)
         #expect(r.started == ["a"] && r.queued == ["b"])
-        // a는 0.6초쯤 뒤 끝나고 b가 꺼내지는 즉시 중지된다. 중지가 사라졌다면 b는 60초 동안 돌아 여기서 시간 초과로 실패한다.
+        // 중지가 사라졌다면 b는 60초 동안 돌아 여기서 시간 초과로 실패한다.
         #expect(await waitUntil(8) { c.snapshot.actives.isEmpty })
         let s = c.snapshot
         #expect(c.childPIDs.isEmpty)
-        // SIGINT가 셸의 trap 설치 전에 닿으면 이벤트 없이 시그널 2로 끝나고(수집 실패), 뒤에 닿으면 종료 기록 없는 중지(미완료 · 중지함)다.
-        // 어느 쪽이든 끝까지 돌지 않았고 사용자가 멈춘 결과다.
+        // SIGINT가 trap 설치 전에 닿으면 수집 실패, 뒤에 닿으면 미완료 · 중지함이다. 어느 쪽이든 사용자가 멈춘 결과다.
         switch s.results["b"] {
         case .incomplete(_, let stopped, _, _)?: #expect(stopped)
         case .collectionFailed(let t, _)?: #expect(t == .signal(SIGINT))
@@ -960,10 +927,8 @@ private final class SnapshotLog {
         #expect(batch.isFinished && batch.completedEnvIDs == ["a", "b"] && batch.cancelledEnvIDs.isEmpty)
     }
 
-    /// 결함 2: 메인 쪽 publish(start)와 work 큐 publish(poll·complete)가 겹쳐도, 마지막으로 도착한 알림은 최종 상태다.
-    /// 예전 코드는 상태 읽기와 notifyQueue에 넣기 사이에 틈이 있어, 먼저 읽은 옛 상태가 마지막에 도착할 수 있었다
-    /// (끝난 환경이 "실행 중"으로 남음). 경쟁을 만들려고 여러 스레드에서 한꺼번에 start하고, 바로 끝나는 가짜 pytest를 쓴다.
-    /// 경쟁은 확률적이라 예전 코드에서 늘 실패하지는 않지만, 고친 코드에서는 항상 통과해야 한다.
+    /// 메인 쪽 publish와 work 큐 publish가 겹쳐도 마지막 알림은 최종 상태여야 한다. 상태 읽기와 큐에 넣기 사이에 틈이 있으면
+    /// 옛 상태가 마지막에 도착한다. 경쟁은 확률적이라 고친 코드에서는 항상 통과해야 한다.
     @Test func lastDeliveredSnapshotIsTheFinalState() async throws {
         let fx = try Fixture(mode: "noevents")
         let notify = DispatchQueue(label: "test.order-notify")
@@ -975,9 +940,9 @@ private final class SnapshotLog {
             }
             #expect(await waitUntil { c.snapshot.actives.isEmpty })
         }
-        // 마지막 complete의 알림은 정리(pruneAll) 뒤에 나가므로 잠시 늦게 올 수 있다. 최종 상태와 같아질 때까지 기다린다.
+        // 마지막 complete의 알림은 정리 뒤에 나가 조금 늦을 수 있다.
         #expect(await waitUntil(5) { notify.sync { log.items.last } == c.snapshot })
-        // 그 뒤에 옛 상태가 늦게 도착해 덮어쓰지 않는지 조금 더 본다.
+        // 옛 상태가 늦게 도착해 덮어쓰지 않는지 조금 더 본다.
         try await Task.sleep(nanoseconds: 300_000_000)
         let last = notify.sync { log.items.last }
         #expect(last == c.snapshot)

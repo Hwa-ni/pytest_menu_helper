@@ -1,13 +1,10 @@
-// PresentationTests.swift
-// 5단계 팝오버 화면 로직(ResultPresentation)과 넓힌 RunSummary 디코드를 검사한다.
-// 화면(SwiftUI)은 자동으로 확인하지 못하므로, 화면이 그대로 그리는 값(문구·링·건수·실패 목록·기본 선택)을 여기서 고정한다.
+// 팝오버 화면 값(ResultPresentation)과 RunSummary 디코드 테스트. 화면(SwiftUI)은 자동으로 확인하지 못해 화면이 그대로 그리는 값을 고정한다.
 
 import Foundation
 import Testing
 @testable import PMHCore
 
-/// 집계기 출력과 같은 모양의 JSON. 실제 출력에서 필드 이름과 null 위치를 그대로 옮겼다
-/// (seq·timestamp 같은 디코드하지 않는 필드도 남겨 모르는 키를 무시하는지 함께 본다).
+/// 실제 집계기 출력에서 필드 이름과 null 위치를 그대로 옮겼다. 디코드하지 않는 필드도 남겨 모르는 키를 무시하는지 본다.
 private let realisticJSON = """
 {"state":"completed","verdict":"failed","run_id":"r1","project_root":"/w/proj",
  "env":{"id":"e","python_version":"3.13.18"},"exit_code":1,
@@ -45,11 +42,6 @@ private func readyCheck(_ version: [Int] = [3, 13, 18]) -> EnvCheck {
              issues: [])
 }
 
-private func pluginMissingCheck() -> EnvCheck {
-    EnvCheck(status: .actionNeeded, report: nil,
-             issues: [PMHCore.Issue(code: .pluginMissing, severity: .actionNeeded, message: "플러그인이 없습니다", fixCommand: "uv pip ...")])
-}
-
 // MARK: 디코드
 
 @Suite struct SummaryDecodingTests {
@@ -69,7 +61,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(s.tests.first { $0.nodeid == "t.py::sk" }?.location == nil)
     }
 
-    /// 4단계 형식(목록 필드 없음)도 그대로 읽어야 한다. 읽지 못하면 결과 전체가 집계 오류가 된다.
+    /// 목록 필드가 없는 옛 형식도 읽어야 한다. 읽지 못하면 결과 전체가 집계 오류가 된다.
     @Test func olderSummaryWithoutListsStillDecodes() throws {
         let s = try decodeSummary("{\"state\":\"completed\",\"verdict\":\"passed\",\"exit_code\":0,\"counts\":{\"passed\":2}}")
         #expect(s.tests.isEmpty && s.notRun.isEmpty && s.collectionErrors.isEmpty && s.projectRoot == nil)
@@ -118,7 +110,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(ResultPresentation.progressRing(done: 3, total: 5).fraction == 0.6)
         #expect(ResultPresentation.progressRing(done: 2, total: nil).fraction == nil)
         #expect(ResultPresentation.progressRing(done: 0, total: 0).fraction == nil)
-        // 범위를 벗어난 값은 잘라 둔다(링이 한 바퀴를 넘지 않게).
+        // 링이 한 바퀴를 넘지 않게 범위를 벗어난 값은 잘라 둔다.
         #expect(ResultPresentation.progressRing(done: 7, total: 5).fraction == 1)
     }
 
@@ -176,7 +168,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(row.action == .stop(enabled: false) && row.statusText == "중지하는 중…")
     }
 
-    /// 9단계: 다른 환경이 실행 중이어도 이 환경의 ▶는 켜져 있다(환경별 ▶·■는 서로 독립).
+    /// 다른 환경이 실행 중이어도 이 환경의 ▶는 켜져 있다.
     @Test func otherEnvironmentRunningKeepsRunEnabled() {
         let snap = RunSnapshot(actives: ["other": ActiveRun(runID: "r", envID: "other", projectPath: "/w",
                                                             phase: .waitingForEvents, stopping: false)])
@@ -187,8 +179,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(row.removeBlockedReason == nil) // 다른 환경의 실행은 이 환경 제거를 막지 않는다
     }
 
-    /// 9단계: 동시 실행 수가 다 차면 실행 중이 아닌 환경의 ▶를 끄고 이유를 도움말에 적는다.
-    /// 차례 기다림은 수에 세지 않는다(프로세스가 없다). 실행 불가 이유가 있으면 그 이유가 먼저다.
+    /// 동시 실행 수가 다 차면 실행 중이 아닌 환경의 ▶를 끈다. 차례 기다림은 프로세스가 없어 세지 않고, 실행 불가 이유가 먼저다.
     @Test func runLimitDisablesRunWithHelp() {
         var snap = RunSnapshot()
         snap.runLimit = 2
@@ -198,23 +189,19 @@ private func pluginMissingCheck() -> EnvCheck {
         var row = ResultPresentation.row(env: env, check: readyCheck(), snapshot: snap, selected: false)
         #expect(row.action == .run(enabled: false))
         #expect(row.actionHelp == "동시 실행은 2개까지입니다.")
-        // 기본 상한 10이면 문구도 10이다.
         #expect(RunSnapshot().runLimit == 10 && RunController.maxConcurrentRuns == 10)
-        // 실행 중인 환경 자신은 ■가 그대로 켜져 있다.
         let own = ResultPresentation.row(env: PMHEnvironment(id: "x", name: "x", pythonPath: "/x"), check: readyCheck(),
                                          snapshot: snap, selected: false)
         #expect(own.action == .stop(enabled: true))
-        // 하나가 차례 기다림이면 실행 수는 1이라 ▶가 켜진다.
         snap.actives["y"]?.phase = .queued
         row = ResultPresentation.row(env: env, check: readyCheck(), snapshot: snap, selected: false)
         #expect(row.action == .run(enabled: true))
-        // 실행 불가 이유가 있으면 상한보다 그 이유가 도움말에 먼저 나온다.
         snap.actives["y"]?.phase = .running(done: 0, total: 1)
         row = ResultPresentation.row(env: env, check: pluginMissingCheck(), snapshot: snap, selected: false)
         #expect(row.actionHelp == "플러그인이 없습니다")
     }
 
-    /// 9단계: 차례 기다림 행은 진행 바 없이 "차례 기다림"과 대기 취소 ■를 보인다. 제거는 막힌다.
+    /// 차례 기다림 행은 진행 바 없이 "차례 기다림"과 대기 취소 ■를 보인다. 제거는 막힌다.
     @Test func queuedRowShowsWaitAndCancel() {
         let queued = ActiveRun(runID: "q", envID: "e1", projectPath: "/w", phase: .queued, stopping: false, batchID: "b")
         let snap = RunSnapshot(actives: ["e1": queued])
@@ -231,10 +218,10 @@ private func pluginMissingCheck() -> EnvCheck {
         var row = ResultPresentation.row(env: env, check: nil, snapshot: RunSnapshot(), selected: false)
         #expect(row.statusText == "환경 검사 중" && row.tone == .checking && row.action == .run(enabled: false))
         #expect(row.versionText == "검사 중")
-        // 실행 불가 이유가 지난 결과보다 먼저 보인다. 지난 결과의 진행 바는 남긴다.
+        // 실행 불가 이유가 지난 결과보다 먼저 보이고, 지난 결과의 진행 바는 남긴다.
         let snap = RunSnapshot(results: ["e1": .finished(try decodeSummary(realisticJSON))])
         row = ResultPresentation.row(env: env, check: pluginMissingCheck(), snapshot: snap, selected: false)
-        // 이유가 행 아래 조치 줄과 같은 문장이라 짧게 가리킨다. 전체 이유는 ▶ 도움말에 남는다.
+        // 행 아래 조치 줄과 같은 문장이라 짧게 가리킨다. 전체 이유는 ▶ 도움말에 남는다.
         #expect(row.statusText == "실행 불가: 아래 문제를 먼저 해결하세요." && row.tone == .unavailable)
         #expect(row.actionHelp == "플러그인이 없습니다")
         #expect(row.issues.map(\.text) == ["조치 필요: 플러그인이 없습니다"])
@@ -260,7 +247,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(!entries.contains { $0.title.contains("t.py::sk") }) // skip은 넣지 않는다
     }
 
-    /// 실패 위치(helpers.py:7)를 테스트 정의 위치(t.py:14)보다 우선하고, rootdir 기준 상대 경로로 줄인다.
+    /// 실패 위치를 테스트 정의 위치보다 우선하고, rootdir 기준 상대 경로로 줄인다.
     @Test func prefersFailureLocationAndShortensPath() throws {
         let entries = ResultPresentation.failureEntries(try decodeSummary(realisticJSON))
         let bad = try #require(entries.first { $0.id == "t.py::bad#1" })
@@ -268,7 +255,6 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(bad.summary == "AssertionError: assert 200 == 500")
         #expect(bad.sections.first?.title == "call 단계")
         #expect(bad.sections.first?.detail?.contains("Traceback") == true)
-        // 실패 경로가 null이면 테스트 정의 위치를 쓴다.
         let fx = try #require(entries.first { $0.id == "t.py::fx#1" })
         #expect(fx.locationText == "t.py:20")
         #expect(fx.sections.first?.title == "setup 단계")
@@ -282,8 +268,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(cut.summary?.contains("teardown") == true)
     }
 
-    /// strict xpass는 집계기가 failed로 낸다. pytest가 실패 위치(reprcrash)를 주지 않아 failure의 path·line이 null이고
-    /// 테스트 정의 위치도 없는 경우에도 실패 목록에 "실패"로 들어가고 메시지가 요약에 보여야 한다.
+    /// strict xpass는 실패 위치와 정의 위치가 모두 null이어도 "실패"로 들어가고 메시지가 요약에 보여야 한다.
     @Test func strictXpassFailedWithNullLocationIsListed() throws {
         let json = """
         {"state":"completed","verdict":"failed","run_id":"r1","project_root":"/w/proj","exit_code":1,
@@ -304,7 +289,7 @@ private func pluginMissingCheck() -> EnvCheck {
 
     @Test func locationTextEdgeCases() {
         #expect(ResultPresentation.locationText(path: "/a/proj/x.py", line: 3, root: "/a/proj") == "x.py:3")
-        // "/a/pro"가 "/a/proj/..."의 앞부분이라도 폴더 경계가 아니면 줄이지 않는다.
+        // 폴더 경계가 아니면 줄이지 않는다("/a/pro"와 "/a/proj/...").
         #expect(ResultPresentation.locationText(path: "/a/project/x.py", line: 3, root: "/a/proj") == "/a/project/x.py:3")
         #expect(ResultPresentation.locationText(path: "/a/x.py", line: nil, root: nil) == "/a/x.py")
         #expect(ResultPresentation.locationText(path: nil, line: 3, root: "/a") == nil)
@@ -338,7 +323,6 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(state.detail?.tone == .running && state.detail?.liveStartedAt != nil)
         #expect(state.detail?.counts.isEmpty == true) // 실행 중에는 Swift가 건수를 세지 않는다
         #expect(state.detail?.progressRing.center == "1/3")
-        // 사용자가 고른 환경은 실행 중인 환경보다 우선한다.
         state = ResultPresentation.build(registry: reg, checks: checks, snapshot: running,
                                          preferredProjectID: nil, preferredEnvID: "e1")
         #expect(state.selectedEnvID == "e1" && state.detail?.tone == .idle)
@@ -355,7 +339,7 @@ private func pluginMissingCheck() -> EnvCheck {
         #expect(state.projects.count == 2)
     }
 
-    /// 화면이 쓰는 링·건수가 집계기 counts와 같은 값에서 나오는지 확인한다(완료 기준: 터미널과 앱의 건수 일치).
+    /// 터미널과 앱의 건수가 같으려면 링·건수가 집계기 counts에서 나와야 한다.
     @Test func finishedDetailUsesAggregatorCounts() throws {
         let s = try decodeSummary(realisticJSON)
         let d = ResultPresentation.detail(envID: "e1", active: nil, outcome: .finished(s), elapsed: 1.25, blockedReason: nil)

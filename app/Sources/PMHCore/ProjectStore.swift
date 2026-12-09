@@ -2,11 +2,11 @@ import Foundation
 
 public struct LoadOutcome: Equatable {
     public var registry: Registry
-    /// 읽기 실패·깨진 파일일 때 사용자에게 보여 줄 안내. 정상이면 nil.
+    /// 정상이면 nil.
     public var warning: String?
 }
 
-/// 등록 정보 파일(projects.json) 읽기·쓰기. 앱이 홈에 쓰는 유일한 파일이다.
+/// 앱이 홈에 쓰는 유일한 파일이다.
 public struct ProjectStore {
     public let fileURL: URL
 
@@ -19,8 +19,7 @@ public struct ProjectStore {
         self.fileURL = fileURL
     }
 
-    /// 어떤 경우에도 던지지 않는다. 파일이 없으면 빈 등록, 깨졌으면 빈 등록 + 안내.
-    /// 깨진 파일은 지우지 않고 `projects.json.broken`으로 옮겨 둔다(다음 저장이 덮어쓰지 않도록).
+    /// 던지지 않는다. 깨진 파일은 지우지 않고 `projects.json.broken`으로 옮겨 다음 저장이 덮어쓰지 않게 한다.
     public func load() -> LoadOutcome {
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {

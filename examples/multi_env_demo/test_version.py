@@ -1,4 +1,4 @@
-"""Python 버전에 따라 결과가 갈리는 샘플(9단계 다중 환경 비교용).
+"""Python 버전에 따라 결과가 갈리는 샘플(여러 환경 비교용).
 
 입력: 없음(pytest가 수집해 실행한다).
 출력: Python 3.9에서는 test_zip_strict_rejects_uneven_lengths 하나가 실패하고 나머지는 통과한다.

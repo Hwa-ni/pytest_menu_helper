@@ -1,1 +1,1 @@
-"""Pytest event collection for the menu helper."""
+"""메뉴 막대 앱이 읽을 pytest 이벤트를 남긴다."""

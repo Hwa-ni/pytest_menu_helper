@@ -1,7 +1,7 @@
 import Foundation
 import PMHCore
 
-// 사용법: pmh-check <python 경로>...   (각 환경을 검사해 표로 출력. 앱과 같은 PMHCore를 쓴다)
+// 사용법: pmh-check <python 경로>...   (환경마다 검사해 표로 출력)
 let args = Array(CommandLine.arguments.dropFirst())
 if args.isEmpty {
     print("사용법: pmh-check <python 경로>...")

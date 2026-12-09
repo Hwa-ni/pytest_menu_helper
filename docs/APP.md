@@ -14,7 +14,7 @@
 
 - `app/Package.swift`: SwiftPM 패키지.
 - `app/Sources/PMHCore`: 등록 저장, 환경 검사, 결과 해석, pytest 실행·이벤트 읽기·정리(테스트 대상, AppKit 없음).
-- `app/Sources/PMHApp`: 화면만(메뉴 막대 아이콘, 종료 메뉴, 폴더·파일 선택 창, 팝오버). 팝오버 내용은 SwiftUI(`PopoverView.swift`)를 `NSHostingController`로 `NSPopover`에 넣는다.
+- `app/Sources/PMHApp`: 화면만(메뉴 막대 아이콘, 종료 메뉴, 폴더·파일 선택 창, 팝오버). 팝오버 내용은 SwiftUI 뷰(`PopoverRootView.swift` 등)를 `NSHostingController`로 `NSPopover`에 넣는다.
 - `app/Sources/pmh-check`: 같은 PMHCore로 환경을 검사해 출력하는 개발용 명령줄 도구.
 - `app/Sources/pmh-run`: 같은 PMHCore의 실행 로직(`RunController`)을 화면 없이 돌려 보는 개발용 명령줄 도구(통합 검증용).
 - `app/Sources/PMHCore/ExternalRuns.swift`: 다른 터미널 실행 감시기(`ExternalRunWatcher`), 매칭·생존 확인·집계 호출(6단계).
@@ -67,7 +67,6 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 - **배치(2026-11-23 사용자 요청):** 좌우 두 단. 왼쪽(320pt)은 프로젝트 머리(고정)와 스크롤되는 환경 목록·[모두 실행]·환경 추가, 오른쪽(460pt)은 선택 환경 이름·상세·환경 비교. 위 경고 줄과 아래 토글 줄은 전체 폭이다. 프로젝트가 없으면 두 단 없이 [프로젝트 추가]만 보인다. 환경이 없으면 오른쪽에 안내 한 줄.
 - **높이:** 두 단 높이는 고정 720pt(환경 10개가 왼쪽에 스크롤 없이 들어가는 값)이고, 화면 높이(메뉴 막대·Dock 제외) − 160pt(최소 240pt)를 넘지 않는다. 각 단은 안에서 따로 스크롤하므로 환경을 바꾸거나 실패를 펼쳐도 팝오버 크기는 그대로다.
 - **갱신:** 실행 상태는 예전처럼 common 모드 `CFRunLoopPerformBlock`으로 메인에 와서 열린 팝오버를 바로 고친다. 검사 결과(`checkAsync` 완료는 메인 큐, common 모드에서 처리)와 등록 변경도 같은 `pushPopoverState`로 열린 팝오버에 바로 반영된다. 팝오버 안 "⋯" 메뉴가 열려 있어도 처리된다.
-- 프로젝트 상태 요약(`ProjectSummary`)은 메뉴 제목에만 쓰던 값이라 지금 화면에는 보이지 않는다. 환경별 상태는 각 행에 있다.
 - 순수 로직(폼 자동 이름 규칙과 제출 판정, 제거 가능 여부와 이유, 확인 문구, 조치 줄, 환경 정보 줄, 스크롤 높이)은 PMHCore `ManagementPresentation.swift`에 두고 `ManagementTests`로 고정했다.
 
 ## 등록 파일
@@ -175,7 +174,7 @@ $BIN <python> examples/slow_demo --data-dir ~/.pmh-build/it/data --stop-after 4 
 - 실행 중에는 진행률과 경과 시간(1초마다 다시 그림)만 보여 준다. 건수·실패 목록은 끝난 뒤 집계기 JSON으로 보여 준다(판정 규칙을 Swift에 옮기지 않는다).
 - 소요 시간은 pytest 프로세스 시작부터 종료까지다. 집계 호출 시간은 뺀다(`RunSnapshot.elapsed`).
 - `RunSummary`가 집계기 JSON의 `tests[]`(nodeid, occurrence, status, phases의 outcome·duration·location·failure), `not_run`, `collection_errors`, `project_root`도 디코드한다. 목록 필드가 없는 4단계 형식도 읽는다. 집계기 출력 형식은 바꾸지 않았다.
-- 화면 로직은 PMHCore `ResultPresentation`·`ManagementPresentation`(순수 함수, 단위 테스트), 그리기는 PMHApp `PopoverView.swift`, 상태 연결은 `PopoverViewModel`(ObservableObject)이다. 실행 상태 알림은 common 모드 `CFRunLoopPerformBlock`으로 메인에 와서 팝오버를 고친다. 팝오버가 열린 채로도 바로 갱신된다.
+- 화면 로직은 PMHCore `ResultPresentation`·`ManagementPresentation`(순수 함수, 단위 테스트), 그리기는 PMHApp의 팝오버 뷰 파일들, 상태 연결은 `PopoverViewModel`(ObservableObject)이다. 실행 상태 알림은 common 모드 `CFRunLoopPerformBlock`으로 메인에 와서 팝오버를 고친다. 팝오버가 열린 채로도 바로 갱신된다.
 - 색은 시스템 색과 `.secondary`만 쓴다(다크·라이트 대응). 폭 약 830pt(두 단), 높이는 위 "높이" 항목.
 - **결과는 메모리에만 있다.** 앱을 다시 시작하면 팝오버의 결과가 사라진다(보존은 11단계).
 - **도구 제약:** Command Line Tools에는 SwiftUI 매크로 플러그인(`SwiftUIMacros`)이 없어 `@State`가 컴파일되지 않는다. 화면 안 상태(펼친 실패 항목, 환경 추가 폼 입력값, 제거 확인)도 뷰 모델의 `@Published`에 둔다. `@Published`·`@ObservedObject`는 속성 래퍼라 문제없다.

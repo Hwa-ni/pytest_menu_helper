@@ -1,4 +1,4 @@
-"""Exercise the plugin in a real pytest process, without installing it."""
+"""플러그인을 설치하지 않고 실제 pytest 프로세스에서 돌려 본다."""
 
 import json
 import os
@@ -25,7 +25,7 @@ def run_pytest(project, *args, use_project_root=True, extra_env=None, drop_env=(
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     env.pop("PYTEST_MENU_DISABLE", None)
     env.pop("PMH_ENV_ID", None)
-    # Never write into the real events folder from tests.
+    # 테스트가 실제 이벤트 폴더에 쓰면 안 된다.
     env["PYTEST_MENU_EVENTS_DIR"] = str(project / ".isolated-events")
     env.update(extra_env or {})
     for name in drop_env:
@@ -224,7 +224,7 @@ def test_event_io_error_does_not_change_pytest_verdict(tmp_path):
     (tmp_path / "test_outcomes.py").write_text(
         "def test_pass():\n    assert True\n\ndef test_fail():\n    assert False\n"
     )
-    # A directory cannot be opened as the JSONL file, even for privileged users.
+    # 폴더는 권한이 높은 사용자라도 JSONL 파일로 열 수 없다.
     for selection, expected in (("test_pass", 0), ("test_fail", 1)):
         result = run_pytest(tmp_path, "--menu-events", tmp_path,
                             f"test_outcomes.py::{selection}")
@@ -251,8 +251,7 @@ def test_pmh_run_id_uppercase_uuid_is_normalized(tmp_path):
 def test_app_variables_are_not_inherited_by_nested_pytest(tmp_path):
     """앱 변수(PMH_RUN_ID, PMH_ENV_ID)가 테스트 코드와 자식 프로세스에 남지 않는지 본다.
 
-    회귀 방지: 예전에는 테스트 안에서 pytest를 다시 실행하면 자식이 같은 실행 ID로
-    같은 파일에 이벤트를 섞어 써서 앱 집계가 틀어졌다. 값은 바깥 실행 기록에만 쓰여야 한다.
+    값이 남으면 테스트 안에서 다시 띄운 pytest가 같은 실행 ID로 같은 파일에 섞어 써서 앱 집계가 틀어진다.
     """
     (tmp_path / "test_env.py").write_text(
         "import os\n\n"
@@ -286,7 +285,7 @@ def test_invalid_pmh_run_id_is_ignored(tmp_path):
     assert not (tmp_path / "evil.jsonl").exists()
 
 
-# 6단계: 공통 설정 파일과 다른 터미널 실행 감지용 필드
+# 공통 설정 파일과 다른 터미널 실행 감지용 필드
 
 
 def _write_config(home, content):

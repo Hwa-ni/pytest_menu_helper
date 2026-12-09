@@ -1,15 +1,13 @@
 import Foundation
 
-/// 검사 결과 해석(순수 함수). 프로세스·파일에 접근하지 않는다.
+/// 프로세스·파일에 접근하지 않는 순수 함수.
 public enum Interpreter {
     public static let minPython = [3, 9]
-    /// PMH_RUN_ID를 지원하는 첫 플러그인 버전. 이보다 낮으면 앱이 실행 ID를 정할 수 없다.
+    /// 이보다 낮으면 앱이 실행 ID(PMH_RUN_ID)를 정할 수 없다.
     public static let minPluginVersion = [0, 2, 0]
-    /// 다른 터미널의 실행을 알아보는 필드(pid, invocation_dir, env.prefix, parent_run_id)를 남기는 첫 버전.
-    /// 이보다 낮아도 앱 실행은 되므로 실행 버튼은 막지 않고 안내만 한다.
+    /// 다른 터미널 실행을 알아보는 필드를 남기는 첫 버전. 이보다 낮아도 앱 실행은 되므로 안내만 한다.
     public static let terminalPluginVersion = [0, 3, 0]
 
-    /// 실행 전 단계 실패(경로 없음·실행 불가)를 오류로 바꾼다.
     public static func pathFailure(_ code: IssueCode, path: String) -> EnvCheck {
         let message: String
         switch code {
@@ -21,15 +19,13 @@ public enum Interpreter {
                         issues: [Issue(code: code, severity: .error, message: message, fixCommand: nil)])
     }
 
-    /// 프로세스 실행 결과(종료 코드, 출력)를 해석한다.
     public static func interpret(exitCode: Int32, stdout: Data, stderr: String, timedOut: Bool,
                                  pythonPath: String, repoPath: String?) -> EnvCheck {
         if timedOut {
             return failure(.timedOut, "검사가 10초 안에 끝나지 않았습니다.")
         }
         if exitCode != 0 {
-            let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
-            return failure(.runFailed, "Python 실행에 실패했습니다(종료 코드 \(exitCode)). \(tail)")
+            return failure(.runFailed, "Python 실행에 실패했습니다(종료 코드 \(exitCode)). \(lastLine(stderr))")
         }
         guard let report = try? JSONDecoder().decode(CheckReport.self, from: stdout) else {
             return failure(.invalidOutput, "검사 결과를 해석하지 못했습니다.")
@@ -40,6 +36,7 @@ public enum Interpreter {
     public static func interpret(report: CheckReport, pythonPath: String, repoPath: String?) -> EnvCheck {
         var issues: [Issue] = []
         let q = shellQuote(pythonPath)
+        let installPlugin = "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"
 
         if !isAtLeast(report.pythonVersion, Interpreter.minPython) {
             issues.append(Issue(
@@ -57,23 +54,22 @@ public enum Interpreter {
             issues.append(Issue(
                 code: .pluginMissing, severity: .actionNeeded,
                 message: "pytest-menu-helper 플러그인이 설치되어 있지 않습니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
         if report.pluginInstalled, !pluginSupportsRunID(report.pluginVersion) {
             let have = report.pluginVersion.map { "(설치됨 \($0))" } ?? "(버전 확인 불가)"
             issues.append(Issue(
                 code: .pluginOutdated, severity: .actionNeeded,
                 message: "플러그인 업데이트가 필요합니다 \(have). 앱이 정한 실행 ID(PMH_RUN_ID)는 \(minPluginVersion.map(String.init).joined(separator: ".")) 이상에서 지원합니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
-        // 0.2.x: 앱 실행은 정상이지만 다른 터미널 실행은 pid가 없어 끝났는지 확인할 수 없다(미완료로만 남는다).
-        // 구버전(0.2.0 미만) 안내가 이미 있으면 같은 명령이 두 번 보이지 않게 넣지 않는다.
+        // 0.2.x는 터미널 실행의 pid가 없어 끝났는지 확인할 수 없다. 구버전 안내가 이미 있으면 같은 명령을 두 번 넣지 않는다.
         if report.pluginInstalled, pluginSupportsRunID(report.pluginVersion),
            !isAtLeast(versionNumbers(report.pluginVersion), terminalPluginVersion) {
             issues.append(Issue(
                 code: .pluginNoTerminalSupport, severity: .actionNeeded,
                 message: "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 \(terminalPluginVersion.map(String.init).joined(separator: ".")) 이상이 필요합니다(설치됨 \(report.pluginVersion ?? "?")). 앱에서 실행하는 데는 문제없습니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
         if report.fastapiVersion == nil {
             issues.append(Issue(
@@ -85,18 +81,22 @@ public enum Interpreter {
         return EnvCheck(status: status, report: report, issues: issues)
     }
 
+    static func lastLine(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
+    }
+
     private static func failure(_ code: IssueCode, _ message: String) -> EnvCheck {
         EnvCheck(status: .error, report: nil,
                  issues: [Issue(code: code, severity: .error, message: message, fixCommand: nil)])
     }
 
-    /// "0.2.0", "0.2.0.dev1" 같은 버전의 숫자 부분만 비교한다. 읽을 수 없으면 미지원으로 본다.
+    /// 읽을 수 없으면 미지원으로 본다.
     public static func pluginSupportsRunID(_ version: String?) -> Bool {
         let numbers = versionNumbers(version)
         return !numbers.isEmpty && isAtLeast(numbers, minPluginVersion)
     }
 
-    /// 버전 문자열 앞쪽의 숫자 부분만 뽑는다("0.3.0.dev1" → [0, 3, 0]). 읽을 수 없으면 빈 목록.
+    /// "0.3.0.dev1"은 [0, 3, 0]. 읽을 수 없으면 빈 목록.
     static func versionNumbers(_ version: String?) -> [Int] {
         guard let version = version else { return [] }
         var numbers: [Int] = []
@@ -112,7 +112,7 @@ public enum Interpreter {
         return true
     }
 
-    /// 플러그인 설치 대상. 로컬 빌드는 저장소 경로(편집 가능 설치), CI 빌드는 git 주소를 받는다.
+    /// 로컬 빌드는 저장소 경로(편집 가능 설치), CI 빌드는 git 주소를 받는다.
     /// uv는 git 주소의 -e를 "Git sources cannot be editable"로 거부하므로 git 주소에는 붙이지 않는다.
     public static func pluginInstallTarget(_ repoPath: String?) -> String {
         guard let source = repoPath, !source.isEmpty else { return "-e <이 저장소 경로>" }
@@ -120,7 +120,7 @@ public enum Interpreter {
         return "-e " + shellQuote(source)
     }
 
-    /// 셸에 붙여 넣어도 안전하도록 따옴표로 감싼다(공백·특수문자 포함 경로 대응).
+    /// 공백·특수문자가 든 경로도 셸에 붙여 넣을 수 있게 한다.
     public static func shellQuote(_ s: String) -> String {
         let safe = s.allSatisfy { $0.isLetter || $0.isNumber || "/._-+=:@".contains($0) }
         if safe && !s.isEmpty { return s }

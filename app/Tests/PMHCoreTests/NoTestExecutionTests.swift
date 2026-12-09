@@ -48,8 +48,7 @@ final class RecordingRunner: ProcessRunning {
         #expect(runner.calls.isEmpty)
     }
 
-    /// 실제 Python으로: 프로젝트 폴더에 "실행되면 표지 파일을 만드는" conftest/테스트/sitecustomize가 있어도
-    /// 검사가 끝난 뒤 표지 파일이 없어야 한다(= 프로젝트 코드가 import·실행되지 않았다).
+    /// 실행되면 표지 파일을 만드는 conftest/테스트/sitecustomize가 있어도, 검사 뒤 표지 파일이 없어야 한다.
     @Test func realPythonDoesNotExecuteProjectCode() throws {
         let python = NSHomeDirectory() + "/.venvs/pmh-3.13/bin/python"
         guard FileManager.default.isExecutableFile(atPath: python) else { return } // 환경이 없으면 건너뜀(아래 표 참고)
@@ -59,7 +58,7 @@ final class RecordingRunner: ProcessRunning {
         for name in ["conftest.py", "test_marker.py", "sitecustomize.py", "usercustomize.py", "pytest.py", "importlib.py", "json.py"] {
             try payload.write(to: project.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
-        // 작업 폴더가 프로젝트여도(최악의 경우) -I 때문에 import되지 않아야 한다.
+        // 작업 폴더가 프로젝트여도 -I 때문에 import되지 않아야 한다.
         let out = SystemProcessRunner().run(executable: python, arguments: EnvironmentChecker.arguments(),
                                             workingDirectory: project.path, timeout: 10)
         #expect(out.exitCode == 0)
@@ -83,7 +82,7 @@ final class RecordingRunner: ProcessRunning {
     }
 
     @Test func candidateDiscoveryOnlyListsFiles() throws {
-        // 후보 탐색은 존재만 확인한다: 프로젝트 안의 python이 실행되지 않음을 표지 파일로 확인.
+        // 후보 탐색은 존재만 확인하므로 프로젝트 안의 python이 실행되지 않아야 한다.
         let project = tempDir()
         let marker = project.appendingPathComponent("RAN")
         let py = project.appendingPathComponent(".venv/bin/python")

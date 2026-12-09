@@ -1,20 +1,17 @@
-// AttentionGroupTests.swift
-// 2026-12-02: 상세 아래 "확인이 필요한 테스트 N" 절의 값(ResultPresentation.attentionGroups, EnvDetailModel.attentionTitle)과
-// 집계기 tests[]의 reason 디코드를 검사한다. 화면(SwiftUI)은 이 값을 그대로 그리기만 하므로 여기서 묶음·순서·문구를 고정한다.
+// 상세 아래 "확인이 필요한 테스트 N" 절의 값과 tests[]의 reason 디코드 테스트. 화면은 이 값을 그대로 그린다.
 
 import Foundation
 import Testing
 @testable import PMHCore
 
-/// 테스트용 집계 결과를 만든다.
-/// - Parameters: verdict(판정), tests(테스트 결과 목록). counts는 tests의 status로 센다(화면 값은 counts를 보지 않지만 실제 모양에 맞춘다).
+/// counts는 tests의 status로 센다. 화면 값은 counts를 보지 않지만 실제 모양에 맞춘다.
 private func summary(verdict: String = "passed", _ tests: [TestResult]) -> RunSummary {
     var counts: [String: Int] = [:]
     for t in tests { counts[t.status, default: 0] += 1 }
     return RunSummary(state: "completed", verdict: verdict, exitCode: 0, counts: counts, tests: tests)
 }
 
-/// 끝난 실행의 상세를 만든다(팝오버와 같은 함수).
+/// 팝오버와 같은 함수로 끝난 실행의 상세를 만든다.
 private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
     ResultPresentation.detail(envID: "e", active: nil, outcome: .finished(s), elapsed: 1, blockedReason: nil)
 }
@@ -35,7 +32,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(groups[0].tone == .attention)
         #expect(groups[1].summary == "skip 1 · windows only")
         #expect(groups[1].titles == ["a.py::t3"])
-        // 그룹 id는 서로 달라야 화면이 펼침 상태를 따로 기억한다.
+        // 그룹 id가 서로 달라야 화면이 펼침 상태를 따로 기억한다.
         #expect(groups[0].id != groups[1].id)
     }
 
@@ -88,7 +85,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(ResultPresentation.attentionGroups(s)[0].titles == ["a.py::t", "a.py::t (2번째)"])
     }
 
-    /// 해당 테스트가 없으면 그룹이 없고 절 제목도 nil이다(화면이 절을 숨긴다).
+    /// 해당 테스트가 없으면 절 제목도 nil이라 화면이 절을 숨긴다.
     @Test func noAttentionTestsMeansNoSection() {
         let d = finishedDetail(summary([TestResult(nodeid: "ok", status: "passed"),
                                         TestResult(nodeid: "bad", status: "failed")]))
@@ -96,8 +93,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(d.attentionTitle == nil)
     }
 
-    /// 실패가 있는 실행에서도 그룹이 만들어지고, 절 제목의 N은 skip+xfail+xpass 합이다.
-    /// 실패(엄격한 xpass 포함, status "failed")는 그룹에 들어가지 않는다.
+    /// 절 제목의 N은 skip+xfail+xpass 합이다. 실패(엄격한 xpass 포함)는 그룹에 들어가지 않는다.
     @Test func groupsAppearAlongsideFailures() {
         let d = finishedDetail(summary(verdict: "failed", [
             TestResult(nodeid: "bad", status: "failed"),
@@ -111,7 +107,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(d.attentionTitle == "확인이 필요한 테스트 3")
     }
 
-    /// 실행 중이거나 결과가 없는 상세에는 그룹이 없다(테스트별 결과가 없다).
+    /// 실행 중이거나 결과가 없는 상세는 테스트별 결과가 없어 그룹이 없다.
     @Test func notFilledWithoutFinishedSummary() {
         let d = ResultPresentation.detail(envID: "e", active: nil, outcome: nil, elapsed: nil, blockedReason: nil)
         #expect(d.attentionGroups.isEmpty && d.attentionTitle == nil)
@@ -119,7 +115,6 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
 }
 
 @Suite struct ReasonDecodingTests {
-    /// 새 형식: reason 문자열과 null을 읽는다.
     @Test func decodesReasonAndNull() throws {
         let json = """
         {"state":"completed","verdict":"attention","counts":{"skipped":1,"passed":1},
@@ -130,7 +125,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(s.tests.map(\.reason) == ["no db", nil])
     }
 
-    /// 예전 형식: tests[]에 reason 키가 없어도 깨지지 않고 nil이며, 그룹은 "이유 기록 없음"이 된다.
+    /// 옛 형식: reason 키가 없어도 깨지지 않고 "이유 기록 없음"이 된다.
     @Test func olderJSONWithoutReasonStillDecodes() throws {
         let json = """
         {"state":"completed","verdict":"attention","counts":{"skipped":1,"xfailed":1},
@@ -142,7 +137,7 @@ private func finishedDetail(_ s: RunSummary) -> EnvDetailModel {
         #expect(ResultPresentation.attentionGroups(s).map(\.summary) == ["xfail 1 · 이유 기록 없음", "skip 1 · 이유 기록 없음"])
     }
 
-    /// reason이 문자열이 아니어도(형식이 틀린 값) 결과 전체를 버리지 않고 nil로 둔다.
+    /// 형식이 틀린 reason도 결과 전체를 버리지 않고 nil로 둔다.
     @Test func malformedReasonBecomesNil() throws {
         let json = """
         {"state":"completed","verdict":"attention","counts":{"skipped":1},

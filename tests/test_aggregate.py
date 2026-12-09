@@ -121,13 +121,13 @@ def test_strict_xpass_is_failed_like_pytest(tmp_path):
     assert summary['state'] == 'completed' and summary['verdict'] == 'failed'
     assert summary['counts']['failed'] == 1 and summary['counts']['xpassed'] == 0
     assert [t['status'] for t in summary['tests']] == ['failed']
-    # 실패 메시지는 pytest가 준 것을 그대로 담는다(가공하지 않는다).
+    # 실패 메시지는 pytest가 준 것을 가공하지 않고 담는다.
     failure = summary['tests'][0]['phases']['call']['failure']
     assert failure['message'].startswith('[XPASS(strict)]')
 
 
 def test_non_strict_xpass_stays_attention(tmp_path):
-    """비엄격 xpass는 pytest도 통과로 세므로 종전처럼 xpassed + attention이다."""
+    """비엄격 xpass는 pytest도 통과로 세므로 xpassed + attention이다."""
     result, events = run_case(tmp_path, 'import pytest\n@pytest.mark.xfail\ndef test_x(): pass\n')
     assert result.returncode == 0
     summary = aggregate(events)
@@ -147,7 +147,7 @@ def test_strict_xpass_with_stop_on_first_failure_is_failed(tmp_path):
 
 
 def test_legacy_event_without_strict_xpass_field_is_failed(tmp_path):
-    """strict_xpass 필드가 없는 예전 이벤트의 "[XPASS(strict)]" 실패도 pytest 기준으로 failed다(모호성 제거)."""
+    """strict_xpass 필드가 없는 옛 이벤트의 "[XPASS(strict)]" 실패도 pytest 기준으로 failed다."""
     _, events = run_case(tmp_path, 'import pytest\n@pytest.mark.xfail(strict=True)\ndef test_x(): pass\n')
     old = [dict(row) for row in events]
     for row in old:
@@ -296,8 +296,7 @@ def test_waiting_summary_has_not_run_key():
     assert summary['counts']['not_run'] == 0 and summary['not_run'] == []
 
 
-# 9단계: 집계 결과에 session_start의 실행 인수(args)를 싣는다.
-# 앱의 환경 비교가 환경마다 실행 조건(-k, 경로 지정 등)이 같은지 보려고 쓴다.
+# 환경 비교가 환경마다 실행 조건(-k, 경로 지정 등)이 같은지 보려고 집계 결과에 실행 인수를 싣는다.
 
 def test_args_from_real_run_are_copied_to_summary(tmp_path):
     """실제 pytest 실행의 명령줄 인수가 집계 결과 args에 순서 그대로 들어가는지 본다."""
@@ -358,7 +357,7 @@ def test_cli_json_includes_args(tmp_path):
     assert summary['args'] == events[0]['args'] and '-q' in summary['args']
 
 
-# --- tests[].reason: skip 이유와 xfail·xpass 이유(앱이 "확인 필요" 원인을 이유와 함께 보여 주는 데 쓴다) ---
+# --- tests[].reason: skip·xfail·xpass 이유 ---
 
 def reasons_by_name(summary):
     """집계 결과를 {테스트 함수 이름: (status, reason)}로 바꿔 비교하기 쉽게 한다."""
