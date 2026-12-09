@@ -96,15 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     // MARK: pytest 실행 상태
 
-    /// DispatchQueue.main 대신 메인 런루프의 common 모드를 쓴다. 팝오버 안 "⋯" 메뉴나 Picker가 열려 있으면 런루프가
-    /// 이벤트 추적 모드로 돌아 기본 모드 작업은 메뉴를 닫을 때까지 미뤄진다. common 모드는 추적·모달 모드도 포함한다.
     private func runStateArrived(_ snapshot: RunSnapshot) {
-        let main = CFRunLoopGetMain()
-        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) { [weak self] in
-            self?.runStateChanged(snapshot)
-        }
-        // PerformBlock은 런루프를 깨우지 않는다. 빠뜨리면 다음 이벤트(마우스 이동 등)까지 기다린다.
-        CFRunLoopWakeUp(main)
+        MainRunLoop.perform { [weak self] in self?.runStateChanged(snapshot) }
     }
 
     private func runStateChanged(_ snapshot: RunSnapshot) {
@@ -112,15 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         pushPopoverState()
     }
 
-    /// 앱 실행 알림과 같은 직렬 큐와 같은 방식(common 모드 + 깨우기)을 써서 두 알림의 순서가 뒤섞이지 않는다.
+    /// 앱 실행 알림과 같은 직렬 큐와 같은 방식을 써서 두 알림의 순서가 뒤섞이지 않는다.
     private func externalStateArrived(_ snapshot: ExternalSnapshot) {
-        let main = CFRunLoopGetMain()
-        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) { [weak self] in
+        MainRunLoop.perform { [weak self] in
             guard let self = self else { return }
             self.externalSnapshot = snapshot
             self.pushPopoverState()
         }
-        CFRunLoopWakeUp(main)
     }
 
     // MARK: 팝오버
@@ -202,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             self.notifier.isEnabled = enabled
             Notifier.log.notice("완료 알림 토글=\(enabled)")
             self.pushNotificationSettings()
-        // 켜는 순간 권한을 다시 읽는다. 시스템 설정에서 바꾸고 돌아와 켜면 안내 줄이 바로 맞게 보인다.
+            // 켜는 순간 권한을 다시 읽는다. 시스템 설정에서 바꾸고 돌아와 켜면 안내 줄이 바로 맞게 보인다.
             if enabled { self.notifier.refreshAuthorization() }
         }
         popoverModel.onOpenNotificationSettings = { Notifier.openSystemSettings() }
@@ -252,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             if anchoredHere { popover.performClose(nil); return }
             // performClose는 닫히는 애니메이션 동안 isShown이 true라 이어지는 showPopover가 아무것도 하지 않는다.
             popover.close()
-        } else if anchoredHere, let closed = popoverClosedAt, Date().timeIntervalSince(closed) < 0.3 {
+        } else if justClosed(anchoredHere: anchoredHere) {
             return
         }
         popoverModel.prepareForFreshOpen()
@@ -270,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
 
     /// 열린 팝오버에서 아이콘을 누르면 .transient가 누르는 순간 먼저 닫고, 뗄 때 이 함수가 불려 다시 열린다.
-    /// 방금(0.3초 안) 닫혔으면 다시 열지 않아 이 깜빡임을 막는다.
+    /// 방금 닫혔으면 다시 열지 않아 이 깜빡임을 막는다.
     private func togglePopover() {
         if panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
         let button = statusItem.button
@@ -279,10 +270,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             if anchoredHere { popover.performClose(nil); return }
             // 바로 닫는 이유는 characterClicked와 같다.
             popover.close()
-        } else if anchoredHere, let closed = popoverClosedAt, Date().timeIntervalSince(closed) < 0.3 {
+        } else if justClosed(anchoredHere: anchoredHere) {
             return
         }
         showPopover(fresh: true)
+    }
+
+    private func justClosed(anchoredHere: Bool) -> Bool {
+        guard anchoredHere, let closed = popoverClosedAt else { return false }
+        return Date().timeIntervalSince(closed) < 0.3
     }
 
     /// fresh가 false면(파일 선택 창 뒤, 캐릭터가 선택을 정해 둔 뒤) 하던 상태를 그대로 둔다.

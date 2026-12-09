@@ -25,8 +25,7 @@ public enum Interpreter {
             return failure(.timedOut, "검사가 10초 안에 끝나지 않았습니다.")
         }
         if exitCode != 0 {
-            let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
-            return failure(.runFailed, "Python 실행에 실패했습니다(종료 코드 \(exitCode)). \(tail)")
+            return failure(.runFailed, "Python 실행에 실패했습니다(종료 코드 \(exitCode)). \(lastLine(stderr))")
         }
         guard let report = try? JSONDecoder().decode(CheckReport.self, from: stdout) else {
             return failure(.invalidOutput, "검사 결과를 해석하지 못했습니다.")
@@ -37,6 +36,7 @@ public enum Interpreter {
     public static func interpret(report: CheckReport, pythonPath: String, repoPath: String?) -> EnvCheck {
         var issues: [Issue] = []
         let q = shellQuote(pythonPath)
+        let installPlugin = "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"
 
         if !isAtLeast(report.pythonVersion, Interpreter.minPython) {
             issues.append(Issue(
@@ -54,14 +54,14 @@ public enum Interpreter {
             issues.append(Issue(
                 code: .pluginMissing, severity: .actionNeeded,
                 message: "pytest-menu-helper 플러그인이 설치되어 있지 않습니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
         if report.pluginInstalled, !pluginSupportsRunID(report.pluginVersion) {
             let have = report.pluginVersion.map { "(설치됨 \($0))" } ?? "(버전 확인 불가)"
             issues.append(Issue(
                 code: .pluginOutdated, severity: .actionNeeded,
                 message: "플러그인 업데이트가 필요합니다 \(have). 앱이 정한 실행 ID(PMH_RUN_ID)는 \(minPluginVersion.map(String.init).joined(separator: ".")) 이상에서 지원합니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
         // 0.2.x는 터미널 실행의 pid가 없어 끝났는지 확인할 수 없다. 구버전 안내가 이미 있으면 같은 명령을 두 번 넣지 않는다.
         if report.pluginInstalled, pluginSupportsRunID(report.pluginVersion),
@@ -69,7 +69,7 @@ public enum Interpreter {
             issues.append(Issue(
                 code: .pluginNoTerminalSupport, severity: .actionNeeded,
                 message: "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 \(terminalPluginVersion.map(String.init).joined(separator: ".")) 이상이 필요합니다(설치됨 \(report.pluginVersion ?? "?")). 앱에서 실행하는 데는 문제없습니다.",
-                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
+                fixCommand: installPlugin))
         }
         if report.fastapiVersion == nil {
             issues.append(Issue(
@@ -79,6 +79,10 @@ public enum Interpreter {
         }
         let status = issues.map(\.severity).max() ?? .ready
         return EnvCheck(status: status, report: report, issues: issues)
+    }
+
+    static func lastLine(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
     }
 
     private static func failure(_ code: IssueCode, _ message: String) -> EnvCheck {

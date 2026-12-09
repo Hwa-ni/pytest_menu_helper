@@ -67,24 +67,3 @@ public struct EnvCheck: Equatable {
 
     public var pythonVersionText: String? { report?.pythonVersionText }
 }
-
-public enum ProjectSummary: Equatable {
-    case checking
-    case noEnvironment
-    case status(EnvStatus)
-
-    public var label: String {
-        switch self {
-        case .checking: return "검사 중"
-        case .noEnvironment: return "조치 필요"
-        case .status(let s): return s.label
-        }
-    }
-
-    /// nil은 아직 검사 중. 환경이 없으면 조치 필요, 그 밖에는 가장 나쁜 상태가 프로젝트 상태다.
-    public static func summarize(_ checks: [EnvCheck?]) -> ProjectSummary {
-        if checks.isEmpty { return .noEnvironment }
-        if checks.contains(where: { $0 == nil }) { return .checking }
-        return .status(checks.compactMap { $0?.status }.max() ?? .ready)
-    }
-}

@@ -119,12 +119,10 @@ final class PopoverViewModel: ObservableObject {
         recompute()
     }
 
-    /// 같은 값이면 다시 그리지 않는다.
     func setCharacterVisible(_ visible: Bool) {
         if characterVisible != visible { characterVisible = visible }
     }
 
-    /// 같은 값이면 다시 그리지 않는다.
     func setNotifications(enabled: Bool, notice: String?) {
         if notificationsEnabled != enabled { notificationsEnabled = enabled }
         if notificationNotice != notice { notificationNotice = notice }
@@ -755,7 +753,7 @@ struct DetailView: View {
                 Divider()
                 FailureListView(envID: detail.envID, entries: detail.failures, finishedAt: detail.runFinishedAt, model: model)
             }
-                // 판정과 관계없이 skip·xfail·xpass가 1건 이상이면 보인다.
+            // 판정과 관계없이 skip·xfail·xpass가 1건 이상이면 보인다.
             if let title = detail.attentionTitle {
                 Divider()
                 AttentionListView(envID: detail.envID, title: title, groups: detail.attentionGroups, model: model)
@@ -818,7 +816,6 @@ struct ElapsedView: View {
     }
 }
 
-/// 0인 항목은 흐리게 한다.
 struct CountsView: View {
     let items: [CountItem]
 

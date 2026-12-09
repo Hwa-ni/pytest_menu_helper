@@ -756,7 +756,7 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     @Test func leftoverChildIsKilledWhenFixtureGoesAway() async throws {
         var pid: pid_t = 0
         do {
-        // 중지하지 않고 끝나는 테스트를 흉내 내 SIGINT를 무시하는 자식을 남긴다.
+            // 중지하지 않고 끝나는 테스트를 흉내 내 SIGINT를 무시하는 자식을 남긴다.
             let fx = try Fixture(mode: "hang")
             let c = fx.controller(grace: 60)
             _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)

@@ -62,7 +62,7 @@ def _xfail_reason(value: Any) -> str | None:
     return text or None
 
 
-def _skip_reason(reports: Iterable[dict[str, Any] | None]) -> str | None:
+def _first_skip_reason(reports: Iterable[dict[str, Any] | None]) -> str | None:
     """setup, call, teardown 순서로 처음 나오는 null 아닌 skip_reason. 키가 없는 옛 이벤트는 None으로 지나간다."""
     for report in reports:
         reason = _clean_reason(report.get("skip_reason")) if report else None
@@ -75,7 +75,7 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
     """한 실행의 이벤트를 집계한다. 미완료 실행은 호출자가 프로세스 상태를 전달한다."""
     rows = list(events)
     if not rows:
-        # 다른 상태와 키 모양을 같게 두려고 None으로 넣는다.
+        # args 키를 None으로 둬야 앱의 디코드가 상태마다 달라지지 않는다.
         return {"state": "waiting", "verdict": None, "run_id": None, "args": None,
                 "counts": dict.fromkeys(COUNT_KEYS, 0), "tests": [], "not_run": [],
                 "collection_errors": []}
@@ -87,7 +87,7 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
     errors = []
     finish = None
     interrupted = False
-    collected = False
+    seen_collected = False
     collected_nodeids: list[str] | None = None
     for index, row in enumerate(rows):
         if row.get("schema_version") not in (1, 2) or row.get("run_id") != run_id or row.get("project_root") != root:
@@ -113,9 +113,9 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
         elif kind == "session_finish":
             finish = row
         elif kind == "session_collected":
-            if collected:
+            if seen_collected:
                 raise ValueError("수집 목록 이벤트가 중복되었습니다")
-            collected = True
+            seen_collected = True
             nodeids = row.get("nodeids")
             # 목록 형식이 아니면 미실행 계산에 쓰지 않고 finish.collected로 대신 센다.
             if isinstance(nodeids, list) and all(isinstance(n, str) for n in nodeids):
@@ -127,7 +127,8 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
     for (node, occurrence), phases in reports.items():
         # reason은 skipped, xfailed, xpassed에만 넣는 선택 값이다.
         reason = None
-        setup, call, teardown = (phases.get(k) for k in ("setup", "call", "teardown"))
+        stages = setup, call, teardown = tuple(phases.get(k) for k in ("setup", "call", "teardown"))
+        xreport = next((r for r in stages if r and r.get("wasxfail") is not None), None)
         phase_error = any(r and r["outcome"] == "failed" for r in (setup, teardown))
         if setup is None or teardown is None:
             status = "incomplete"
@@ -138,15 +139,14 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
             # xpassed나 incomplete로 두면 pytest의 "N failed"와 건수·verdict가 어긋난다.
             # strict xpass는 위치(path/line)를 주지 않아 failure가 null일 수 있다.
             status = "failed"
-        elif any(r and r.get("wasxfail") is not None for r in (setup, call, teardown)):
-            xreport = next(r for r in (setup, call, teardown) if r and r.get("wasxfail") is not None)
+        elif xreport is not None:
             status = "xpassed" if xreport["outcome"] == "passed" else "xfailed"
             # 이유는 판정에 쓴 바로 그 report의 wasxfail에서 얻는다.
             reason = _xfail_reason(xreport.get("wasxfail"))
-        elif any(r and r["outcome"] == "skipped" for r in (setup, call, teardown)):
+        elif any(r and r["outcome"] == "skipped" for r in stages):
             status = "skipped"
-            reason = _skip_reason((setup, call, teardown))
-        elif setup and call and teardown and all(r["outcome"] == "passed" for r in (setup, call, teardown)):
+            reason = _first_skip_reason(stages)
+        elif setup and call and teardown and all(r["outcome"] == "passed" for r in stages):
             status = "passed"
         else:
             status = "incomplete"

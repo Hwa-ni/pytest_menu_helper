@@ -71,7 +71,7 @@ def _take_app_variable(name: str) -> str | None:
     """앱이 이번 실행에만 넘긴 환경변수를 읽고 os.environ에서 지운다.
 
     지우지 않으면 테스트가 subprocess로 띄운 자식 pytest가 같은 실행 ID로 같은 파일에 섞여 써서 집계가 틀어진다.
-    수집기를 만들 때 한 번만 부른다. 지운 뒤에는 다시 읽어도 None이다.
+    수집기를 만들 때 한 번만 부른다.
     """
     return os.environ.pop(name, None)
 
@@ -263,7 +263,6 @@ class _Collector:
             "test_report", nodeid=report.nodeid, occurrence=self.occurrences.get(report.nodeid, 1), phase=report.when,
             outcome=report.outcome, wasxfail=getattr(report, "wasxfail", None),
             strict_xpass=getattr(report, "menu_strict_xpass", False),
-            # skip_reason: 선택 필드(스키마·플러그인 버전은 그대로). skip이 아니면 null.
             skip_reason=self._skip_reason(report),
             duration=report.duration,
             location={"path": self._absolute(path), "line": line + 1 if line is not None else None},

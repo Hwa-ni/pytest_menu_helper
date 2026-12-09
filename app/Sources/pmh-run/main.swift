@@ -43,6 +43,8 @@ let usage = """
 사용법: pmh-run <python> <프로젝트 폴더> [--data-dir DIR] [--stop-after SEC]
        pmh-run --env 이름=python [--env 이름=python ...] <프로젝트 폴더> [--data-dir DIR] [--stop-after SEC [--stop-env 이름]] [--max N]
 """
+/// 사용법 1의 환경 id. 등록 정보 없이 돌리므로 이 이름 하나로 실행·결과를 찾는다.
+let singleEnvID = "pmh-run"
 
 let dataDir = take("--data-dir")
 let stopAfter = take("--stop-after").flatMap(Double.init)
@@ -100,7 +102,7 @@ if multi {
     // 아주 빨리 모두 실패하면 startAll이 알린 상태가 이미 비었을 수 있어 한 번 더 확인한다.
     notifyQueue.async { if controller.snapshot.actives.isEmpty { done.signal() } }
 } else {
-    let result = controller.start(envID: "pmh-run", pythonPath: args[0], projectPath: projectPath)
+    let result = controller.start(envID: singleEnvID, pythonPath: args[0], projectPath: projectPath)
     notifyQueue.sync { armed = true }
     guard case .started(let runID) = result else { print("[거절] \(result)"); exit(3) }
     print("[시작] run=\(runID)")
@@ -116,7 +118,7 @@ if let delay = stopAfter {
             print("[중지 요청] 모든 환경")
             controller.stopAll()
         } else {
-            controller.stop(envID: "pmh-run")
+            controller.stop(envID: singleEnvID)
         }
     }
 }
@@ -174,11 +176,11 @@ if multi {
     exit(0)
 }
 
-let outcome = snap.results["pmh-run"]
+let outcome = snap.results[singleEnvID]
 print("[결과] \(outcome?.title ?? "없음")")
 if let detail = outcome?.detail { print("[상세] \(detail)") }
-let screen = ResultPresentation.detail(envID: "pmh-run", active: nil, outcome: outcome,
-                                       elapsed: snap.elapsed["pmh-run"], blockedReason: nil)
+let screen = ResultPresentation.detail(envID: singleEnvID, active: nil, outcome: outcome,
+                                       elapsed: snap.elapsed[singleEnvID], blockedReason: nil)
 print("[화면 제목] \(screen.headline)")
 print("[화면 링] 진행 \(screen.progressRing.center) · 통과율 \(screen.passRing.center) (\(screen.passRing.caption)) · 소요 \(screen.elapsedText)")
 if !screen.counts.isEmpty {
@@ -194,7 +196,7 @@ for entry in screen.failures {
 }
 printAttention("[확인 필요]", screen.attentionGroups)
 for note in screen.notes { print("[화면 안내] \(note)") }
-if let runID = snap.runIDs["pmh-run"] {
+if let runID = snap.runIDs[singleEnvID] {
     print("[파일] events=\(paths.eventsFile(runID: runID).path)")
     print("[파일] log=\(paths.logFile(runID: runID).path)")
 }

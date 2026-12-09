@@ -156,7 +156,7 @@ public enum EnvComparison {
 
     static func column(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool,
                        now: Date, timeZone: TimeZone) -> ComparisonColumn {
-        let python = check.map { c in c.pythonVersionText.map { "Python \($0)" } ?? "Python -" } ?? "검사 중"
+        let python = ResultPresentation.pythonLabel(check)
         let source = snapshot.sources[env.id] == .terminal ? "터미널" : "앱"
         let finished = snapshot.finishedAt[env.id].map { finishedText($0, now: now, timeZone: timeZone) } ?? "끝난 시각 모름"
         return ComparisonColumn(id: env.id, name: env.name, pythonText: python, sourceText: source,
@@ -212,11 +212,11 @@ public enum EnvComparison {
                 // 수집 오류와 없음을 나눈다. 수집 오류는 고쳐야 할 실패이고, 없음은 실행 조건 차이일 수 있다.
                 return errorSets[i].contains { covers(error: $0, nodeid: info.nodeid) } ? .collectionError : .absent
             }
-            let title = info.occurrence > 1 ? "\(info.nodeid) (\(info.occurrence)번째)" : info.nodeid
+            let title = ResultPresentation.testTitle(nodeid: info.nodeid, occurrence: info.occurrence)
             return ComparisonRow(id: key, title: title, cells: cells)
         }
-                // 어느 환경의 테스트로도 이어지지 않는 수집 오류는 따로 행을 만든다. 빠뜨리면 모든 환경에서
-                // 파일이 빠진 경우 비교 표에서 흔적이 사라진다.
+        // 어느 환경의 테스트로도 이어지지 않는 수집 오류는 따로 행을 만든다. 빠뜨리면 모든 환경에서
+        // 파일이 빠진 경우 비교 표에서 흔적이 사라진다.
         var errorOrder: [String] = []
         for errors in errorSets { for e in errors where !errorOrder.contains(e) { errorOrder.append(e) } }
         for error in errorOrder where !order.contains(where: { covers(error: error, nodeid: keyInfo[$0]!.nodeid) }) {

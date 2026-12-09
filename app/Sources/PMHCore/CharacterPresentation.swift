@@ -93,8 +93,14 @@ public enum CharacterPresentation {
         let groups = snapshot.batches.filter { isGroup($0.value, registered: envs) }
 
         // 1. 살아 있는 실행. batchID가 있으면 묶음 후보다(나머지 값은 batchState가 정한다).
-        struct Live { var envID: String; var runID: String; var startedAt: Date; var terminal: Bool; var text: String
-                      var batchID: String? = nil }
+        struct Live {
+            var envID: String
+            var runID: String
+            var startedAt: Date
+            var terminal: Bool
+            var text: String
+            var batchID: String? = nil
+        }
         var live: [Live] = []
         // 실행 중인 묶음을 맨 앞에 넣는다. 시작 시각이 같으면 묶음이 이긴다(max(by:)는 먼저 나온 것을 남긴다).
         // 묶음 id 순서로 넣어 같은 시각의 두 묶음 사이에서도 결과가 흔들리지 않게 한다.
@@ -127,13 +133,15 @@ public enum CharacterPresentation {
             }
         }
         // max(by:)는 같은 값이면 먼저 나온 것을 남겨, 시각이 같으면 앞에 넣은 앱 실행이 이긴다.
-        if let latest = live.max(by: { $0.startedAt < $1.startedAt }), let id = latest.batchID, let batch = groups[id] {
-            return runningBatchState(id: id, batch: batch, envs: envs, snapshot: snapshot)
-        }
-        if let latest = live.max(by: { $0.startedAt < $1.startedAt }), let entry = envs[latest.envID] {
-        // key는 실행 id만 쓴다. 진행 글씨가 바뀌어도 달리기 애니메이션이 끊기지 않는다.
-            return CharacterState(pose: .running, label: latest.text, envID: latest.envID, key: "run:\(latest.runID)",
-                                  help: "\(entry.env.name) · \(latest.text)")
+        if let latest = live.max(by: { $0.startedAt < $1.startedAt }) {
+            if let id = latest.batchID, let batch = groups[id] {
+                return runningBatchState(id: id, batch: batch, envs: envs, snapshot: snapshot)
+            }
+            if let entry = envs[latest.envID] {
+                // key는 실행 id만 쓴다. 진행 글씨가 바뀌어도 달리기 애니메이션이 끊기지 않는다.
+                return CharacterState(pose: .running, label: latest.text, envID: latest.envID, key: "run:\(latest.runID)",
+                                      help: "\(entry.env.name) · \(latest.text)")
+            }
         }
 
         // 2. 끝난 결과와 상태 확인 불가 실행 중 가장 나중 것.

@@ -72,9 +72,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// 콜백은 알림 센터의 임의 스레드에서 오므로 메인 런루프 common 모드로 넘긴다(AppDelegate와 같은 규칙).
+    /// 콜백은 알림 센터의 임의 스레드에서 오므로 MainRunLoop로 넘긴다.
     private func deliver(_ status: NotificationAuthorization) {
-        Self.onMain { [weak self] in
+        MainRunLoop.perform { [weak self] in
             guard let self = self, self.authorization != status else { return }
             Self.log.notice("알림 권한 상태 \(self.authorization.rawValue, privacy: .public) → \(status.rawValue, privacy: .public)")
             self.authorization = status
@@ -149,7 +149,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let runID = response.notification.request.identifier
         Self.log.notice("알림 클릭 run=\(runID, privacy: .public) env=\(envID ?? "-", privacy: .public) 비교=\(comparison)")
         if let envID = envID {
-            Self.onMain { [weak self] in self?.onOpen(envID, comparison) }
+            MainRunLoop.perform { [weak self] in self?.onOpen(envID, comparison) }
         }
         completionHandler()
     }
@@ -193,12 +193,5 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let dict = info as? [String: Any], let data = dict[kSecCodeInfoUnique as String] as? Data else { return "-" }
         return data.map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// DispatchQueue.main을 쓰지 않는 이유는 AppDelegate.runStateArrived와 같다. PerformBlock은 런루프를 깨우지 않아 직접 깨운다.
-    private static func onMain(_ block: @escaping () -> Void) {
-        let main = CFRunLoopGetMain()
-        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue, block)
-        CFRunLoopWakeUp(main)
     }
 }

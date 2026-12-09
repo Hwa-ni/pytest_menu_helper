@@ -42,11 +42,6 @@ private func readyCheck(_ version: [Int] = [3, 13, 18]) -> EnvCheck {
              issues: [])
 }
 
-private func pluginMissingCheck() -> EnvCheck {
-    EnvCheck(status: .actionNeeded, report: nil,
-             issues: [PMHCore.Issue(code: .pluginMissing, severity: .actionNeeded, message: "플러그인이 없습니다", fixCommand: "uv pip ...")])
-}
-
 // MARK: 디코드
 
 @Suite struct SummaryDecodingTests {

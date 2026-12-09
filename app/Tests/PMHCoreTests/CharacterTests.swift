@@ -19,8 +19,6 @@ private func twoEnvRegistry() -> Registry {
     ])])
 }
 
-private func t(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
-
 /// 행 문구가 "실행 불가"가 아니라 마지막 결과를 보여 주게 한다.
 private func readyCheck() -> EnvCheck { EnvCheck(status: .ready, report: nil, issues: []) }
 

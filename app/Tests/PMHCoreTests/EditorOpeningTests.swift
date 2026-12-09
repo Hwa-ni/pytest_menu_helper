@@ -5,8 +5,6 @@ import Foundation
 import Testing
 @testable import PMHCore
 
-private func t(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
-
 /// 호출 기록을 남겨 순서와 횟수를 본다.
 private final class FakeEditor {
     var state: EditorFileState = .file(modified: nil)

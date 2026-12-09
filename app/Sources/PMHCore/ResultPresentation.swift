@@ -278,8 +278,7 @@ public enum ResultPresentation {
     /// 문구 우선순위: 이 환경 실행 중 > 검사 중 > 실행 불가 > 마지막 결과 > 실행 전.
     /// 실행 불가가 지난 결과보다 앞서는 이유: 지금 누를 수 없는 이유가 먼저 필요하다(지난 결과는 상세에서 볼 수 있다).
     public static func row(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool) -> EnvRowModel {
-        let versionText = check.map { c in c.pythonVersionText.map { "Python \($0)" } ?? "Python -" } ?? "검사 중"
-        var row = EnvRowModel(id: env.id, name: env.name, versionText: versionText, tone: .idle,
+        var row = EnvRowModel(id: env.id, name: env.name, versionText: pythonLabel(check), tone: .idle,
                               statusText: "실행 전", progress: nil, indeterminate: false, progressText: nil,
                               action: .run(enabled: false), actionHelp: nil, isSelected: selected)
         // 실행 중 행에서도 "⋯ > 환경 제거"가 꺼져 보여야 하므로 실행 여부와 상관없이 채운다.
@@ -304,8 +303,7 @@ public enum ResultPresentation {
                 row.indeterminate = true
             case .running(let done, let total):
                 if let total = total, total > 0 {
-                    row.progress = min(Double(done) / Double(total), 1)
-                    row.progressText = "\(done)/\(total)"
+                    setProgress(&row, done: done, total: total)
                 } else {
                     // 수집이 끝나기 전에는 전체 수를 모른다.
                     row.indeterminate = true
@@ -323,8 +321,7 @@ public enum ResultPresentation {
         if let ext = snapshot.external[env.id] {
             row.tone = ext.statusKnown ? .running : .attention
             if case .running(let done, let total) = ext.phase, let total = total, total > 0 {
-                row.progress = min(Double(done) / Double(total), 1)
-                row.progressText = "\(done)/\(total)"
+                setProgress(&row, done: done, total: total)
             } else {
                 row.indeterminate = ext.statusKnown
             }
@@ -349,10 +346,24 @@ public enum ResultPresentation {
         }
         // 실행 불가여도 지난 결과의 진행 바는 보여 준다. 무엇이 얼마나 돌았는지는 여전히 사실이다.
         if let outcome = snapshot.results[env.id], let p = outcomeProgress(outcome), let total = p.total, total > 0 {
-            row.progress = min(Double(p.done) / Double(total), 1)
-            row.progressText = "\(p.done)/\(total)"
+            setProgress(&row, done: p.done, total: total)
         }
         return row
+    }
+
+    private static func setProgress(_ row: inout EnvRowModel, done: Int, total: Int) {
+        row.progress = min(Double(done) / Double(total), 1)
+        row.progressText = "\(done)/\(total)"
+    }
+
+    /// 검사 전이면 "검사 중", 버전을 읽지 못했으면 "Python -".
+    static func pythonLabel(_ check: EnvCheck?) -> String {
+        check.map { c in c.pythonVersionText.map { "Python \($0)" } ?? "Python -" } ?? "검사 중"
+    }
+
+    /// 반복 실행이면 어느 회차인지 알 수 있게 "(2번째)"를 붙인다.
+    static func testTitle(nodeid: String, occurrence: Int) -> String {
+        occurrence > 1 ? "\(nodeid) (\(occurrence)번째)" : nodeid
     }
 
     /// 캐릭터 아래 글씨도 이 함수를 써서 행과 같은 문구가 된다.
@@ -434,7 +445,7 @@ public enum ResultPresentation {
             let location = first?.path != nil
                 ? locationText(path: first?.path, line: first?.line, root: root)
                 : locationText(path: test.location?.path, line: test.location?.line, root: root)
-            let title = test.occurrence > 1 ? "\(test.nodeid) (\(test.occurrence)번째)" : test.nodeid
+            let title = testTitle(nodeid: test.nodeid, occurrence: test.occurrence)
             entries.append(FailureEntry(id: "\(test.nodeid)#\(test.occurrence)", title: title, statusLabel: label,
                                         tone: test.status == "incomplete" ? .attention : .failed,
                                         locationText: location, summary: summaryLine, sections: sections,
@@ -465,8 +476,7 @@ public enum ResultPresentation {
             let trimmed = test.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
             let reason = (trimmed?.isEmpty ?? true) ? nil : trimmed
             let key = reason.map { "\(test.status)=\($0)" } ?? "\(test.status)#none"
-            // 실패 목록과 같은 이름 규칙. 반복 실행에서 어느 회차인지 알 수 있게 한다.
-            let title = test.occurrence > 1 ? "\(test.nodeid) (\(test.occurrence)번째)" : test.nodeid
+            let title = testTitle(nodeid: test.nodeid, occurrence: test.occurrence)
             buckets[key, default: (test.status, reason, [])].titles.append(title)
         }
         let groups = buckets.map { key, value -> AttentionGroup in
@@ -616,8 +626,6 @@ public enum ResultPresentation {
             state.emptyMessage = "등록한 프로젝트가 없습니다. \"프로젝트 추가\"를 눌러 pytest를 쓸 폴더를 고르세요."
             return state
         }
-        // 동시 실행 중이면 가장 나중에 시작한 앱 실행이 기준이다(차례 기다림은 뺀다).
-        let activeEnv = snapshot.latestActive?.envID
         // 앱 실행이 먼저, 없으면 가장 나중에 시작한 터미널 실행.
         let liveEnv = DefaultSelection.liveEnvID(snapshot)
         let allEnvs = registry.projects.flatMap(\.environments)
@@ -638,7 +646,6 @@ public enum ResultPresentation {
             return state
         }
         let env = project.environments.first { $0.id == preferredEnvID }
-            ?? project.environments.first { $0.id == activeEnv }
             ?? project.environments.first { $0.id == liveEnv }
             ?? DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot)
                 .flatMap { id in project.environments.first { $0.id == id } }

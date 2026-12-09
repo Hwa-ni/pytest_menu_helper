@@ -79,17 +79,6 @@ private func codes(_ c: EnvCheck) -> [IssueCode] { c.issues.map(\.code) }
         #expect(codes(c) == [.fastapiMissing])
     }
 
-    @Test func projectSummary() {
-        let ok = EnvCheck(status: .ready, report: nil, issues: [])
-        let warn = EnvCheck(status: .actionNeeded, report: nil, issues: [])
-        let bad = EnvCheck(status: .error, report: nil, issues: [])
-        #expect(ProjectSummary.summarize([]) == .noEnvironment)
-        #expect(ProjectSummary.summarize([ok, nil]) == .checking)
-        #expect(ProjectSummary.summarize([ok, ok]) == .status(.ready))
-        #expect(ProjectSummary.summarize([ok, warn]) == .status(.actionNeeded))
-        #expect(ProjectSummary.summarize([ok, warn, bad]) == .status(.error))
-    }
-
     @Test func shellQuoting() {
         #expect(Interpreter.shellQuote("/a/b-c_d.e") == "/a/b-c_d.e")
         #expect(Interpreter.shellQuote("/a b") == "'/a b'")

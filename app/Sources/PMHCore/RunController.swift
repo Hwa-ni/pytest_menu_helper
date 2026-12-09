@@ -11,7 +11,6 @@ public final class RunController {
     public static let stopGrace: TimeInterval = 5
     /// 이 Mac의 코어 수(10)에 맞췄다. 터미널에서 띄운 실행은 앱이 띄우지 않았으므로 세지 않는다.
     public static let maxConcurrentRuns = 10
-    static let aggregateTimeout: TimeInterval = Aggregation.timeout
 
     private let paths: AppPaths
     private let runner: ProcessRunning
@@ -247,10 +246,6 @@ public final class RunController {
         return appRunIDs.contains(runID)
     }
 
-    /// launchOrderRule: start·startAll·complete 모두 "실행 중"을 적는 잠금 구간 안에서 launch를 work 큐에 넣는다.
-    /// 그러면 stop(envID:)가 실행 중 표시를 본 순간 launch가 이미 큐에 있어, 중지 작업이 언제나 launch 다음에 돈다.
-    /// "띄우기 전 중지 요청" 집합을 따로 두지 않은 이유: 비우는 시점마다 관리할 곳이 늘어난다.
-    ///
     /// 테스트용: 대기 줄에서 꺼낸 직후(잠금 밖, 정리·알림 전)에 불린다. 앱에서는 nil이다.
     var testHookAfterPromote: (([String]) -> Void)?
 
@@ -268,6 +263,10 @@ public final class RunController {
     }
 
     // MARK: 내부(work 큐에서만)
+
+    // launchOrderRule: start·startAll·complete 모두 "실행 중"을 적는 잠금 구간 안에서 launch를 work 큐에 넣는다.
+    // 그러면 stop(envID:)가 실행 중 표시를 본 순간 launch가 이미 큐에 있어, 중지 작업이 언제나 launch 다음에 돈다.
+    // "띄우기 전 중지 요청" 집합을 따로 두지 않은 이유: 비우는 시점마다 관리할 곳이 늘어난다.
 
     /// 실패하면 그 환경만 launchFailed로 끝낸다.
     private func launch(_ request: PendingRun) {

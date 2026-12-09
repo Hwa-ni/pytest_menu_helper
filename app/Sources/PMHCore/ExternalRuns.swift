@@ -273,8 +273,7 @@ public enum Aggregation {
                              workingDirectory: "/", timeout: timeout)
         if out.timedOut { return .aggregationFailed(message: "집계가 \(Int(timeout))초 안에 끝나지 않았습니다.") }
         if out.exitCode != 0 {
-            let tail = out.stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
-            return .aggregationFailed(message: "집계 호출에 실패했습니다(종료 코드 \(out.exitCode)). 플러그인이 오래됐을 수 있습니다. \(tail)")
+            return .aggregationFailed(message: "집계 호출에 실패했습니다(종료 코드 \(out.exitCode)). 플러그인이 오래됐을 수 있습니다. \(Interpreter.lastLine(out.stderr))")
         }
         guard let summary = try? JSONDecoder().decode(RunSummary.self, from: out.stdout) else {
             return .aggregationFailed(message: "집계 결과를 해석하지 못했습니다.")
@@ -317,7 +316,7 @@ public final class ExternalRunWatcher {
         let runID: String
         var tail: EventTail
         var progress: RunProgress
-    /// 앱을 켜기 전에 끝난 실행을 결과로 보이지 않게 하는 데 쓴다.
+        /// 앱을 켜기 전에 끝난 실행을 결과로 보이지 않게 하는 데 쓴다.
         let baseline: Bool
         var baselineDecided = false
         var stage: Stage = .pending
@@ -346,8 +345,8 @@ public final class ExternalRunWatcher {
 
     /// 두 번 불러도 타이머는 하나다.
     public func start() {
-        work.async {
-            guard self.timer == nil else { return }
+        work.async { [weak self] in
+            guard let self = self, self.timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: self.work)
             timer.schedule(deadline: .now(), repeating: self.interval)
             timer.setEventHandler { [weak self] in self?.tick() }
@@ -388,7 +387,6 @@ public final class ExternalRunWatcher {
             files[name] = tracked
         }
         firstScanDone = true
-        // 지워진 파일(정리됨)은 잊는다.
         for name in files.keys where !runNames.contains(name) {
             if let t = files.removeValue(forKey: name) { state.active.removeAll { $0.runID == t.runID } }
         }
@@ -406,7 +404,7 @@ public final class ExternalRunWatcher {
             if t.baseline { t.stage = .ignored }
             return
         }
-            // 파일을 찾은 뒤에 앱이 같은 ID로 시작했을 수도 있다.
+        // 파일을 찾은 뒤에 앱이 같은 ID로 시작했을 수도 있다.
         if isAppRun(t.runID) { ignore(t, "앱 실행"); return }
         if let parent = start.parentRunID { ignore(t, "중첩 pytest(바깥 실행 \(parent))"); return }
         if t.baseline && !t.baselineDecided {

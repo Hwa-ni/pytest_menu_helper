@@ -10,8 +10,6 @@ public struct AppPaths: Equatable {
     public var eventsDirOverride: URL?
     public var eventsDir: URL { eventsDirOverride ?? base.appendingPathComponent("events", isDirectory: true) }
     public var logsDir: URL { base.appendingPathComponent("logs", isDirectory: true) }
-    /// 플러그인도 같은 위치를 읽는다.
-    public var configFile: URL { base.appendingPathComponent("config.json") }
 
     public init(base: URL, eventsDirOverride: URL? = nil) {
         self.base = base

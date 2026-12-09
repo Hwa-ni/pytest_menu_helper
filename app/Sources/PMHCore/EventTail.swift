@@ -31,9 +31,6 @@ public struct EventTail {
 
     public init(url: URL) { self.url = url }
 
-    /// 줄바꿈 없이 끝난 마지막 조각.
-    public var pendingBytes: Int { splitter.pending.count }
-
     public mutating func read() -> [Data] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }

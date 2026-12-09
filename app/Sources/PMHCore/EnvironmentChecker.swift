@@ -114,7 +114,6 @@ public struct EnvironmentChecker {
                                      timedOut: out.timedOut, pythonPath: pythonPath, repoPath: repoPath)
     }
 
-    /// 결과는 메인 큐로 돌려준다.
     public func checkAsync(pythonPath: String, completion: @escaping (EnvCheck) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = self.check(pythonPath: pythonPath)

@@ -7,8 +7,6 @@ import Testing
 
 // MARK: 도움 함수
 
-private func t(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
-
 /// 상태만 있으면 비교 표에는 충분하다.
 private func test(_ nodeid: String, _ status: String, occurrence: Int = 1) -> TestResult {
     TestResult(nodeid: nodeid, occurrence: occurrence, status: status)
@@ -25,11 +23,6 @@ private func finished(verdict: String?, state: String = "completed", tests: [Tes
 private func readyCheck(_ version: [Int]) -> EnvCheck {
     EnvCheck(status: .ready, report: CheckReport(pythonVersion: version, pytestVersion: "9.2.0", fastapiVersion: nil,
                                                   pluginInstalled: true, pluginVersion: "0.3.0"), issues: [])
-}
-
-private func pluginMissingCheck() -> EnvCheck {
-    EnvCheck(status: .actionNeeded, report: nil,
-             issues: [PMHCore.Issue(code: .pluginMissing, severity: .actionNeeded, message: "플러그인이 없습니다", fixCommand: "uv pip ...")])
 }
 
 // 환경 세 개(a: 3.9, b: 3.12, c: 3.13)를 가진 프로젝트 하나.
@@ -344,7 +337,7 @@ private let utc = TimeZone(identifier: "UTC")!
     }
 
     /// 환경 1개짜리 묶음은 낱개와 같다.
-    @Test func singleRunsKeepStep7Rules() {
+    @Test func singleRunsKeepIndividualRules() {
         let pass = finished(verdict: "passed", counts: ["passed": 6])
         let fail = finished(verdict: "failed", counts: ["failed": 1])
         var s = snapshot(["a": fail, "b": pass, "c": pass], finished: ["a": 30, "b": 31, "c": 32], batch: "B1")
@@ -469,7 +462,7 @@ private let utc = TimeZone(identifier: "UTC")!
     }
 
     /// 묶음 뒤 낱개로 다시 돌린 환경과 환경 1개짜리 묶음은 낱개 알림이 나간다.
-    @Test func singleAndTerminalRunsKeepStep8Rules() {
+    @Test func singleAndTerminalRunsKeepIndividualRules() {
         var s = snapshot(["a": fail, "b": pass, "c": pass], batch: "B1")
         s.batches["B1"] = batch(finished: true)
         let handled = Set(NotificationPresentation.decisions(registry: registry, snapshot: s, handled: [], enabled: true)

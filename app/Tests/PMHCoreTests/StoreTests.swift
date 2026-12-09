@@ -2,12 +2,6 @@ import Foundation
 import Testing
 @testable import PMHCore
 
-func tempDir() -> URL {
-    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pmh-test-\(UUID().uuidString)")
-    try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
 @Suite struct StoreTests {
     @Test func missingFileGivesEmptyRegistryWithoutWarning() {
         let store = ProjectStore(fileURL: tempDir().appendingPathComponent("projects.json"))
