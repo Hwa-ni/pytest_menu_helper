@@ -1,4 +1,4 @@
-"""Demo only: the second test intentionally fails."""
+"""데모용. 두 번째 테스트는 일부러 실패한다."""
 
 from fastapi.testclient import TestClient
 

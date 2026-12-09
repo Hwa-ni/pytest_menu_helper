@@ -1,9 +1,5 @@
-// CharacterTests.swift
-// 7단계 캐릭터 단위 테스트.
-// 대상: 결과 → 포즈 대응(CharacterPresentation.pose), 여러 환경 중 따를 상태 고르기(CharacterPresentation.state),
-//       창 위치 규칙(CharacterPlacement), 캐릭터 페이지와 포즈 스크립트(CharacterPage).
-// 핵심 고정 사항: 성공 포즈는 집계기 verdict "passed"에서만 나오고, 테스트 없음·중단·미완료·skip·
-// 집계/실행 오류는 성공 포즈를 쓰지 않는다. 앱 ▶ 실행과 터미널 실행이 같은 규칙(merged 상태)을 따른다.
+// 캐릭터 테스트. 성공 포즈는 집계기 verdict "passed"에서만 나오고, 테스트 없음·중단·미완료·skip·
+// 집계/실행 오류는 성공 포즈를 쓰지 않는다. 앱 ▶ 실행과 터미널 실행은 같은 규칙(merged 상태)을 따른다.
 
 import CoreGraphics
 import Foundation
@@ -12,12 +8,10 @@ import Testing
 
 // MARK: 도움 함수
 
-/// 집계기 판정 하나를 결과 값으로 만든다.
 private func finished(state: String = "completed", verdict: String?, counts: [String: Int] = [:]) -> RunOutcome {
     .finished(RunSummary(state: state, verdict: verdict, exitCode: nil, counts: counts))
 }
 
-/// 환경 두 개(a, b)를 가진 프로젝트 하나.
 private func twoEnvRegistry() -> Registry {
     Registry(projects: [Project(path: "/work/proj", environments: [
         PMHEnvironment(id: "a", name: "pmh-3.13", pythonPath: "/venvs/a/bin/python"),
@@ -27,7 +21,7 @@ private func twoEnvRegistry() -> Registry {
 
 private func t(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
 
-/// 문제없는 환경 검사 결과. 행 문구가 "실행 불가"가 아니라 마지막 결과를 보여 주게 한다.
+/// 행 문구가 "실행 불가"가 아니라 마지막 결과를 보여 주게 한다.
 private func readyCheck() -> EnvCheck { EnvCheck(status: .ready, report: nil, issues: []) }
 
 private func external(_ envID: String, run: String, started: TimeInterval, known: Bool = true) -> ExternalActive {
@@ -35,7 +29,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
                    startedAt: t(started), pid: 42, statusKnown: known)
 }
 
-// MARK: 결과 → 포즈
+// MARK: 결과와 포즈
 
 @Suite struct CharacterPoseTests {
     @Test func passedVerdictIsTheOnlySuccess() {
@@ -47,7 +41,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.pose(for: finished(state: "collection_error", verdict: nil)) == .failure)
     }
 
-    /// 별도 상태는 갸웃 포즈를 쓴다.
     @Test func separateStatesUseAttention() {
         let outcomes: [RunOutcome] = [
             finished(state: "no_tests", verdict: nil), finished(state: "interrupted", verdict: nil),
@@ -64,7 +57,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         }
     }
 
-    /// passed 외의 어떤 판정도 성공 포즈가 아니다.
     @Test func noOtherOutcomeIsSuccess() {
         let outcomes: [RunOutcome] = [
             finished(verdict: "failed"), finished(verdict: "attention"),
@@ -88,7 +80,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
     }
 }
 
-// MARK: 상태 글씨(모든 포즈, 행 문구와 같음)
+// MARK: 상태 글씨
 
 @Suite struct CharacterLabelTests {
     /// 끝난 결과의 글씨는 포즈마다 행 문구(ResultPresentation.row의 statusText)와 같다.
@@ -119,7 +111,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
                 let s = CharacterPresentation.state(registry: registry, snapshot: snap)
                 let expected = source == .terminal ? "\(text) · 터미널" : text
                 #expect(s.label == expected, "\(outcome) \(String(describing: source))")
-                // 행 문구와 같은지 직접 비교한다(검사 결과가 준비된 환경이라 행은 마지막 결과를 보여 준다).
                 let row = ResultPresentation.row(env: env, check: readyCheck(), snapshot: snap, selected: false)
                 #expect(s.label == row.statusText, "\(outcome)")
             }
@@ -146,7 +137,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.state(registry: registry, snapshot: unknown).label == "터미널 실행 · 상태 확인 불가 (1/5)")
     }
 
-    /// 진행 글씨가 바뀌어도 key는 그대로다(달리기 애니메이션을 처음부터 다시 재생하지 않는다).
+    /// 진행 글씨가 바뀌어도 key는 그대로라 달리기 애니메이션을 처음부터 다시 재생하지 않는다.
     @Test func progressChangesLabelButNotKey() {
         let registry = twoEnvRegistry()
         var e = external("a", run: "x1", started: 5)
@@ -168,7 +159,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.state(registry: Registry(), snapshot: RunSnapshot()) == .idle)
     }
 
-    /// 앱 ▶ 실행 중이면 달리기. 수집 대기여도 달린다.
+    /// 수집 대기여도 달린다.
     @Test func appRunIsRunning() {
         let active = ActiveRun(runID: "r1", envID: "a", projectPath: "/work/proj", phase: .waitingForEvents,
                                stopping: false, startedAt: t(10))
@@ -199,7 +190,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.state(registry: twoEnvRegistry(), snapshot: earlier).envID == "a")
     }
 
-    /// 실행 중이면 더 나중에 끝난 결과가 있어도 달리기가 이긴다.
     @Test func runningBeatsNewerResult() {
         var snap = RunSnapshot(results: ["b": finished(verdict: "failed")])
         snap.finishedAt["b"] = t(100)
@@ -209,7 +199,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(s.envID == "a")
     }
 
-    /// 실행이 없으면 모든 등록 환경 중 가장 나중에 끝난 결과.
     @Test func latestFinishedResultWins() {
         var snap = RunSnapshot(results: ["a": finished(verdict: "passed", counts: ["passed": 5]),
                                          "b": finished(verdict: "failed", counts: ["passed": 1, "failed": 1])])
@@ -225,7 +214,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(s2.help == "pmh-3.12 · 실패 1")
     }
 
-    /// 터미널 결과는 도움말에 출처를 붙이고, 나중에 끝난 쪽이 앱 결과를 이긴다(merged 규칙 그대로).
+    /// 터미널 결과는 도움말에 출처를 붙이고, 나중에 끝난 쪽이 앱 결과를 이긴다.
     @Test func terminalResultFollowsMergedRule() {
         var app = RunSnapshot(results: ["a": finished(verdict: "passed", counts: ["passed": 5])])
         app.finishedAt["a"] = t(10)
@@ -238,7 +227,6 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(s.help == "pmh-3.13 · 미완료 · 터미널")
     }
 
-    /// 등록에서 빠진 환경의 결과는 따르지 않는다.
     @Test func unregisteredEnvironmentIgnored() {
         var snap = RunSnapshot(results: ["gone": finished(verdict: "failed")])
         snap.finishedAt["gone"] = t(99)
@@ -247,7 +235,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.state(registry: twoEnvRegistry(), snapshot: RunSnapshot(actives: [active.envID: active])) == .idle)
     }
 
-    /// 상태 확인 불가 터미널 실행은 달리기가 아니라 갸웃 포즈다. 그보다 나중에 끝난 결과가 있으면 결과를 따른다.
+    /// 상태 확인 불가 터미널 실행은 갸웃 포즈다. 그보다 나중에 끝난 결과가 있으면 결과를 따른다.
     @Test func unknownStatusRunIsAttention() {
         let ext = ExternalSnapshot(active: [external("a", run: "old", started: 30, known: false)])
         let s = CharacterPresentation.state(registry: twoEnvRegistry(), snapshot: RunSnapshot().merged(external: ext))
@@ -259,7 +247,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(CharacterPresentation.state(registry: twoEnvRegistry(), snapshot: snap.merged(external: ext)).pose == .success)
     }
 
-    /// key: 같은 상태면 같고, 같은 환경의 새 결과면 달라진다(넘어지는 동작을 새 결과에서만 다시 재생).
+    /// 넘어지는 동작은 새 결과에서만 다시 재생한다.
     @Test func keyChangesOnlyForNewResult() {
         var snap = RunSnapshot(results: ["a": finished(verdict: "failed")])
         snap.finishedAt["a"] = t(10)
@@ -269,7 +257,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
         #expect(first.key != CharacterPresentation.state(registry: twoEnvRegistry(), snapshot: snap).key)
     }
 
-    /// 시각이 같은 결과가 둘이면 먼저 등록한 환경을 유지한다(알림마다 오가지 않게).
+    /// 시각이 같은 결과가 둘이면 먼저 등록한 환경을 유지해 알림마다 오가지 않게 한다.
     @Test func tieKeepsFirstRegistered() {
         var snap = RunSnapshot(results: ["a": finished(verdict: "failed"), "b": finished(verdict: "passed")])
         snap.finishedAt = ["a": t(10), "b": t(10)]
@@ -296,14 +284,13 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
                 == CGPoint(x: 300, y: 300))
     }
 
-    /// 어느 화면과도 겹치지 않으면(모니터를 뺐을 때) nil. 호출하는 쪽이 기본 위치를 쓴다.
+    /// 모니터를 뺀 경우처럼 어느 화면과도 겹치지 않으면 nil. 호출하는 쪽이 기본 위치를 쓴다.
     @Test func offscreenIsNil() {
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 800)
         #expect(CharacterPlacement.clamp(origin: CGPoint(x: 2000, y: 100), size: size, visibleFrames: [frame]) == nil)
         #expect(CharacterPlacement.clamp(origin: .zero, size: size, visibleFrames: []) == nil)
     }
 
-    /// 두 화면에 걸치면 더 많이 겹친 화면 안으로 넣는다.
     @Test func picksScreenWithLargestOverlap() {
         let left = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let right = CGRect(x: 1000, y: 0, width: 1000, height: 800)
@@ -329,7 +316,7 @@ private func external(_ envID: String, run: String, started: TimeInterval, known
             #expect(html.contains("<template id=\"pose-\(pose.rawValue)\">"))
         }
         #expect(html.contains("<template id=\"pose-idle\"><svg id=\"i\"></svg></template>"))
-        // 빠진 포즈는 빈 템플릿(앱이 멈추지 않고 글씨만 보인다).
+        // 빠진 포즈는 빈 템플릿이라 앱이 멈추지 않고 글씨만 보인다.
         #expect(html.contains("<template id=\"pose-running\"></template>"))
         #expect(html.contains("function setPose("))
         #expect(html.contains("background: transparent"))

@@ -1,8 +1,5 @@
-// ExternalRunTests.swift
-// 6단계(다른 터미널의 pytest 실행 감지) 단위 테스트.
-// 대상: 공통 설정 파일 읽기(AppPaths.resolve), 이벤트 시각·session_start 해석, 프로젝트·환경 매칭,
-//       프로세스 생존 확인, 앱 실행과 외부 실행 합치기(RunSnapshot.merged), 화면 값, 감시기(ExternalRunWatcher).
-// 감시기는 임시 폴더에 이벤트 파일을 직접 쓰고, 생존 확인과 집계 호출을 가짜로 바꿔 시간에 기대지 않고 확인한다.
+// 다른 터미널의 pytest 실행 감지 테스트. 감시기는 임시 폴더에 이벤트 파일을 직접 쓰고,
+// 생존 확인과 집계 호출을 가짜로 바꿔 시간에 기대지 않고 확인한다.
 
 import Foundation
 import Testing
@@ -10,7 +7,7 @@ import Testing
 
 // MARK: 도움 함수
 
-/// 집계 호출 대신 정해 둔 JSON을 돌려주는 실행기. 호출 수를 세어 "1번만 집계"를 확인한다.
+/// 호출 수를 세어 "1번만 집계"를 확인한다.
 private final class StubAggregator: ProcessRunning {
     var json: String
     private(set) var calls: [[String]] = []
@@ -21,7 +18,7 @@ private final class StubAggregator: ProcessRunning {
     }
 }
 
-/// 이벤트 한 줄(JSON)을 만든다. fields는 공통 필드 뒤에 붙는다.
+/// fields는 공통 필드 뒤에 붙는다.
 private func eventLine(_ runID: String, _ event: String, _ fields: [String: Any] = [:], time: String = "2026-11-17T05:00:00+00:00") -> String {
     var object: [String: Any] = ["schema_version": 2, "event": event, "run_id": runID, "timestamp": time]
     for (k, v) in fields { object[k] = v }
@@ -39,7 +36,7 @@ private func append(_ text: String, to url: URL) throws {
 
 private func newRunID() -> String { UUID().uuidString.lowercased() }
 
-/// 감시기 테스트 환경: 임시 이벤트 폴더, 프로젝트 1개(환경 1개, prefix /venvs/a), 가짜 생존 상태와 집계기.
+/// 프로젝트 1개(환경 1개, prefix /venvs/a), 가짜 생존 상태와 집계기.
 private final class WatchFixture {
     let dir = tempDir()
     let events: URL
@@ -65,7 +62,6 @@ private final class WatchFixture {
 
     func file(_ runID: String) -> URL { events.appendingPathComponent("\(runID).jsonl") }
 
-    /// 이 프로젝트·환경에서 실행한 session_start + session_collected를 쓴다.
     func start(_ runID: String, pid: Int32? = 4242, prefix: String = "/venvs/a", cwd: String = "/work/proj/tests",
                parent: String? = nil, nodeids: [String] = ["t::a", "t::b", "t::c"]) throws {
         var fields: [String: Any] = ["env": ["id": "hash", "prefix": prefix, "python_path": "/base/python3.13"],
@@ -109,7 +105,7 @@ private final class WatchFixture {
         #expect(r.warning == nil)
         #expect(r.paths.eventsDir.path == "/tmp/pmh-shared")
         #expect(r.paths.eventsFile(runID: "x").path == "/tmp/pmh-shared/x.jsonl")
-        // 로그와 등록 파일은 기준 폴더에 그대로 둔다(설정은 이벤트 폴더만 바꾼다).
+        // 설정은 이벤트 폴더만 바꾸고 로그와 등록 파일은 기준 폴더에 둔다.
         #expect(r.paths.logsDir == b.appendingPathComponent("logs", isDirectory: true))
     }
 
@@ -159,7 +155,7 @@ private final class WatchFixture {
         #expect(info == SessionStartInfo(runID: "r1", timestamp: EventTime.parse("2026-11-17T05:00:00+00:00"), pid: 77,
                                          invocationDir: "/p/sub", projectRoot: "/p", envID: "abc", envPrefix: "/v",
                                          pythonPath: "/v/bin/python", parentRunID: "r0"))
-        // 0.2.0 형식(새 필드 없음)도 읽고, null parent는 nil이다.
+        // 새 필드가 없는 0.2.0 형식도 읽고, null parent는 nil이다.
         let old = eventLine("r2", "session_start", ["parent_run_id": NSNull(), "env": ["id": "abc"]])
         let oldObject = try #require(try JSONSerialization.jsonObject(with: Data(old.utf8)) as? [String: Any])
         let oldInfo = try #require(SessionStartInfo.parse(oldObject))
@@ -227,12 +223,11 @@ private final class WatchFixture {
         let targets = ExternalMatching.targets(registry: registry, checks: ["e": EnvCheck(status: .ready, report: report, issues: [])],
                                                realPath: { $0.replacingOccurrences(of: "/link", with: "/real") })
         #expect(targets == [ProjectTarget(id: pid, path: "/real/proj", environments: [EnvTarget(id: "e", pythonPath: "/v/bin/python", prefix: "/v")])])
-        // 검사 전이면 prefix를 모른다.
         #expect(ExternalMatching.targets(registry: registry, checks: [:])[0].environments[0].prefix == nil)
     }
 
     @Test func realPathMatchesPythonForPrivateTmp() {
-        // Python os.path.realpath("/tmp")는 "/private/tmp"다. Foundation처럼 "/tmp"로 줄이면 비교가 어긋난다.
+        // Python os.path.realpath("/tmp")는 "/private/tmp"다. "/tmp"로 줄이면 비교가 어긋난다.
         #expect(PathTools.realPath("/tmp") == "/private/tmp")
     }
 }
@@ -249,7 +244,7 @@ private final class WatchFixture {
     }
 
     @Test func pidStartedAfterSessionStartIsTreatedAsReused() {
-        // 이 테스트 프로세스는 1970년 이후에 시작했으므로, 그 시각에 시작한 pytest의 pid일 수 없다.
+        // 이 테스트 프로세스는 1970년 이후에 시작했으므로 그 시각에 시작한 pytest의 pid일 수 없다.
         #expect(ProcessLiveness.check(pid: getpid(), startedBy: Date(timeIntervalSince1970: 0)) == .dead)
     }
 }
@@ -267,7 +262,6 @@ private final class WatchFixture {
         let ext = ExternalSnapshot(results: ["e": ExternalResult(runID: "x", envID: "e", outcome: failed, elapsed: nil, finishedAt: late)])
         let m = app.merged(external: ext)
         #expect(m.results["e"] == failed && m.sources["e"] == .terminal && m.elapsed["e"] == nil)
-        // 앱 결과가 더 늦으면 앱 결과가 남는다.
         app.finishedAt["e"] = Date(timeIntervalSince1970: 300)
         let kept = app.merged(external: ext)
         #expect(kept.results["e"] == passed && kept.sources["e"] == nil)
@@ -302,7 +296,7 @@ private final class WatchFixture {
         let row = ResultPresentation.row(env: env, check: check(), snapshot: snap, selected: true)
         #expect(row.statusText == "터미널 실행 중 1/3")
         #expect(row.tone == .running && row.progressText == "1/3")
-        // 앱이 띄운 프로세스가 아니므로 ■가 없고 ▶는 켜져 있다.
+        // 앱이 띄운 프로세스가 아니라 ■가 없고 ▶는 켜져 있다.
         #expect(row.action == .run(enabled: true))
         #expect(row.removeBlockedReason == nil)
     }
@@ -354,7 +348,6 @@ private final class WatchFixture {
         let registered = ResultPresentation.terminalNotice(project: project, unregistered: [run],
                                                            checks: ["e": check(prefix: "/Users/me/.venvs/other")], home: "/Users/me")
         #expect(registered == nil)
-        // 다른 프로젝트의 감지는 이 프로젝트에 보이지 않는다.
         #expect(ResultPresentation.terminalNotice(project: Project(path: "/q"), unregistered: [run], checks: [:]) == nil)
     }
 
@@ -457,7 +450,6 @@ private final class WatchFixture {
         fx.alive = [4242]
         try fx.start(run)
         fx.watcher.scanNow()
-        // 다음 읽기 전에 종료 이벤트를 쓰고 바로 끝났다.
         try fx.finish(run)
         fx.alive = []
         fx.watcher.scanNow()

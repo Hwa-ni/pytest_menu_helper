@@ -1,6 +1,6 @@
 import Foundation
 
-/// 프로젝트에 연결된 Python 환경. `id`는 앱이 만들고 실행 때 PMH_ENV_ID로 넘길 값과 같다.
+/// `id`는 실행 때 PMH_ENV_ID로 넘길 값과 같다.
 public struct PMHEnvironment: Codable, Equatable, Identifiable {
     public var id: String
     public var name: String

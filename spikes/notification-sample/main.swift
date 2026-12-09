@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-// 알림 샘플: 권한 요청 -> 허용 시 알림 1건 -> 결과 출력 후 종료.
+// 알림 샘플: 권한을 요청하고, 허용되면 알림 1건을 보낸 뒤 결과를 출력하고 끝낸다.
 setvbuf(stdout, nil, _IOLBF, 0)
 print("bundleIdentifier=\(Bundle.main.bundleIdentifier ?? "nil")")
 

@@ -1,6 +1,4 @@
-// SelectionTests.swift
-// 팝오버 선택 규칙(SelectionMemory와 build의 기본 선택)을 검사한다.
-// 뷰 모델의 recompute와 같은 순서(build 뒤 pin)를 show 도우미로 그대로 흉내 낸다.
+// 팝오버 선택 규칙 테스트. show 도우미가 뷰 모델 recompute와 같은 순서(build 뒤 pin)를 흉내 낸다.
 
 import Foundation
 import Testing
@@ -26,7 +24,6 @@ import Testing
         return s
     }
 
-    /// 뷰 모델 recompute와 같다. build로 화면을 만들고 보이는 선택을 고정한다.
     @discardableResult
     func show(_ memory: inout SelectionMemory, _ reg: Registry, _ snap: RunSnapshot) -> PopoverState {
         let state = ResultPresentation.build(registry: reg, checks: [:], snapshot: snap,
@@ -35,7 +32,7 @@ import Testing
         return state
     }
 
-    /// 아이콘으로 새로 열기: beginFreshOpen 뒤 화면을 만든다(뷰 모델 prepareForFreshOpen과 같다).
+    /// 뷰 모델 prepareForFreshOpen과 같다.
     @discardableResult
     func open(_ memory: inout SelectionMemory, _ reg: Registry, _ snap: RunSnapshot) -> PopoverState {
         memory.beginFreshOpen(registry: reg, snapshot: snap)
@@ -46,7 +43,7 @@ import Testing
         let a = projA
         let reg = Registry(projects: [a, projB])
         let now = Date()
-        // [모두 실행] 뒤: a1이 먼저, a2가 나중에 시작했다.
+        // a1이 먼저, a2가 나중에 시작했다.
         let both = RunSnapshot(actives: [
             "a1": ActiveRun(runID: "r1", envID: "a1", projectPath: "/w/a", phase: .running(done: 1, total: 3),
                             stopping: false, startedAt: now.addingTimeInterval(-5)),
@@ -57,24 +54,22 @@ import Testing
         #expect(state.selectedEnvID == "a2")
         memory.pickEnvironment("a1", shownProjectID: state.selectedProjectID)
         show(&memory, reg, both)
-        // 닫았다가 다시 열어도 보던 a1이 아직 돌고 있으니 나중에 시작한 a2로 옮기지 않는다.
+        // 보던 a1이 아직 돌고 있으니 다시 열어도 a2로 옮기지 않는다.
         state = open(&memory, reg, both)
         #expect(state.selectedProjectID == a.id && state.selectedEnvID == "a1")
     }
 
-    // 규칙 1
+    // 열려 있는 동안 선택이 바뀌지 않음
 
     @Test func runEndingWhileOpenKeepsProjectAndEnvironment() {
         let (a, b) = (projA, projB)
         let reg = Registry(projects: [a, b])
         var memory = SelectionMemory()
-        // 둘째 프로젝트의 둘째 환경이 돌고 있을 때 새로 열면 그 환경이 보인다(기존 규칙).
         var state = open(&memory, reg, running("b2", path: "/w/b"))
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
-        // 실행이 끝나 실행 중인 환경이 없어져도(결과만 남아도) 같은 프로젝트·환경에 머문다.
+        // 실행이 끝나 결과만 남아도 같은 프로젝트·환경에 머문다.
         state = show(&memory, reg, finished(["b2": Date()]))
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
-        // 결과가 전혀 없는 상태로 돌아가도 첫 프로젝트로 튀지 않는다.
         state = show(&memory, reg, RunSnapshot())
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
     }
@@ -85,7 +80,6 @@ import Testing
         var memory = SelectionMemory()
         var state = open(&memory, reg, RunSnapshot())
         #expect(state.selectedProjectID == a.id && state.selectedEnvID == "a1")
-        // 열린 뒤 다른 프로젝트에서 실행이 시작돼도 따라가지 않는다.
         state = show(&memory, reg, running("b1", path: "/w/b"))
         #expect(state.selectedProjectID == a.id && state.selectedEnvID == "a1")
     }
@@ -115,19 +109,19 @@ import Testing
         #expect(state.selectedProjectID == a.id && state.selectedEnvID == "a2")
     }
 
-    // 규칙 2
+    // 새로 열 때의 우선순위
 
     @Test func freshOpenAfterRunEndedShowsThatRunsProject() {
         let (a, b) = (projA, projB)
         let reg = Registry(projects: [a, b])
         var memory = SelectionMemory()
         open(&memory, reg, running("b2", path: "/w/b"))
-        // 팝오버를 닫았다가(실행이 끝남) 아이콘으로 새로 연다. 첫 프로젝트로 돌아가지 않는다.
+        // 실행이 끝난 뒤 새로 열어도 첫 프로젝트로 돌아가지 않는다.
         let state = open(&memory, reg, finished(["b2": Date()]))
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
     }
 
-    /// C1: 실행이 전혀 없어도, 고른 프로젝트는 닫았다 다시 열어도 남는다.
+    /// 실행이 전혀 없어도 고른 프로젝트는 닫았다 다시 열어도 남는다.
     @Test func freshOpenWithoutRunKeepsPickedProject() {
         let (a, b) = (projA, projB)
         let reg = Registry(projects: [a, b])
@@ -138,7 +132,6 @@ import Testing
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b1")
         state = open(&memory, reg, RunSnapshot())
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b1")
-        // 환경을 골랐으면 환경도 남는다.
         memory.pickEnvironment("b2", shownProjectID: state.selectedProjectID)
         state = open(&memory, reg, RunSnapshot())
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
@@ -183,7 +176,7 @@ import Testing
         #expect(state.selectedProjectID == a.id && state.selectedEnvID == "a1")
     }
 
-    /// 앱을 켠 직후 닫힌 채 계산된 값은 "지난번에 보던 선택"이 아니다. 처음 열 때 최근 결과를 따른다.
+    /// 앱을 켠 직후 닫힌 채 계산된 값은 "지난번에 보던 선택"이 아니다.
     @Test func firstOpenIgnoresStartupDefaultAndUsesMostRecentlyFinished() {
         let (a, b) = (projA, projB)
         let reg = Registry(projects: [a, b])
@@ -200,7 +193,6 @@ import Testing
         var memory = SelectionMemory()
         let state = open(&memory, reg, finished(["a1": now.addingTimeInterval(-60), "b1": now, "a2": now.addingTimeInterval(-30)]))
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b1")
-        // 같은 프로젝트 안에서도 가장 최근 결과의 환경이 기본이다.
         var memory2 = SelectionMemory()
         let state2 = open(&memory2, Registry(projects: [a]), finished(["a1": now.addingTimeInterval(-60), "a2": now]))
         #expect(state2.selectedEnvID == "a2")
@@ -240,7 +232,6 @@ import Testing
         memory.focus(envID: "b2", registry: reg)
         let state = show(&memory, reg, RunSnapshot())
         #expect(state.selectedProjectID == b.id && state.selectedEnvID == "b2")
-        // 등록에 없는 환경이나 nil이면 지금 선택을 그대로 둔다.
         memory.focus(envID: "nope", registry: reg)
         memory.focus(envID: nil, registry: reg)
         #expect(show(&memory, reg, RunSnapshot()).selectedEnvID == "b2")

@@ -1,7 +1,4 @@
-// ManagementTests.swift
-// 팝오버로 옮긴 관리 동작의 순수 로직(ManagementPresentation, EnvironmentFormState)과
-// PopoverState에 새로 붙은 값(조치 줄, 제거 막기 이유, 환경 정보, 프로젝트 경로)을 검사한다.
-// 화면(SwiftUI)과 선택 창은 자동으로 확인하지 못하므로, 화면이 그대로 쓰는 판단을 여기서 고정한다.
+// 팝오버 관리 동작의 순수 로직 테스트. 화면(SwiftUI)과 선택 창은 자동으로 확인하지 못해 화면이 그대로 쓰는 판단을 고정한다.
 
 import Foundation
 import Testing
@@ -10,7 +7,6 @@ import Testing
 private let e1 = PMHEnvironment(id: "e1", name: "pmh-3.12", pythonPath: "/h/.venvs/pmh-3.12/bin/python")
 private let e2 = PMHEnvironment(id: "e2", name: "pmh-3.13", pythonPath: "/h/.venvs/pmh-3.13/bin/python")
 
-/// 실행 중 상태. envID 환경이 실행 중인 스냅숏을 만든다.
 private func running(_ envID: String) -> RunSnapshot {
     RunSnapshot(actives: [envID: ActiveRun(runID: "r", envID: envID, projectPath: "/w/a",
                                            phase: .waitingForEvents, stopping: false)])
@@ -31,17 +27,16 @@ private func candidates() -> [PythonCandidate] {
         #expect(ManagementPresentation.projectRemovalBlockedReason(project, activeEnvIDs: ["other"]) == nil)
         #expect(ManagementPresentation.projectRemovalBlockedReason(project, activeEnvIDs: ["e2"])
                 == ManagementPresentation.removeBlockedReason)
-        // 9단계: 동시 실행 중이면 집합 중 하나라도 이 프로젝트 환경이면 막는다(다른 프로젝트 환경이 먼저 와도).
+        // 다른 프로젝트 환경이 먼저 와도, 실행 집합 중 하나라도 이 프로젝트 환경이면 막는다.
         #expect(ManagementPresentation.projectRemovalBlockedReason(project, activeEnvIDs: ["other", "e1"])
                 == ManagementPresentation.removeBlockedReason)
     }
 
     @Test func environmentBlockedOnlyWhenItselfRuns() {
         #expect(ManagementPresentation.environmentRemovalBlockedReason(envID: "e1", activeEnvIDs: ["e1"]) != nil)
-        // 같은 프로젝트의 다른 환경이 실행 중이어도 이 환경은 지울 수 있다(■ 중지 버튼이 남기 때문이다).
+        // 같은 프로젝트의 다른 환경이 실행 중이어도 이 환경은 지울 수 있다(■ 버튼이 남는다).
         #expect(ManagementPresentation.environmentRemovalBlockedReason(envID: "e1", activeEnvIDs: ["e2"]) == nil)
         #expect(ManagementPresentation.environmentRemovalBlockedReason(envID: "e1", activeEnvIDs: []) == nil)
-        // 9단계: 여러 환경이 실행 중이면 그 집합에 든 환경은 모두 막힌다.
         #expect(ManagementPresentation.environmentRemovalBlockedReason(envID: "e1", activeEnvIDs: ["e2", "e1"]) != nil)
     }
 
@@ -88,7 +83,6 @@ private func candidates() -> [PythonCandidate] {
     @Test func environmentInfoLines() {
         #expect(ManagementPresentation.environmentInfo(env: e1, check: nil)
                 == ["Python 경로: \(e1.pythonPath)", "환경 정보는 검사가 끝나면 보입니다."])
-        // 실행할 수 없는 Python처럼 검사 정보가 없으면 경로만.
         #expect(ManagementPresentation.environmentInfo(env: e1, check: EnvCheck(status: .error, report: nil, issues: []))
                 == ["Python 경로: \(e1.pythonPath)"])
         let report = CheckReport(pythonVersion: [3, 12, 4], pytestVersion: "8.4.0", fastapiVersion: nil,
@@ -127,7 +121,7 @@ private func candidates() -> [PythonCandidate] {
         form.editName("")
         form.choose(.candidate(1))
         #expect(form.name == "pmh-3.13")
-        // 직접 자동 이름과 같게 고친 경우도 자동 이름으로 본다(예전 EnvironmentForm과 같은 규칙).
+        // 직접 자동 이름과 같게 고친 경우도 자동 이름으로 본다.
         form.editName("pmh-3.13")
         form.setCustomPath("/opt/py/venv-x/bin/python")
         #expect(form.name == "venv-x" && form.choice == .custom)
@@ -186,7 +180,7 @@ private func candidates() -> [PythonCandidate] {
         #expect(idle.projectRemoveBlockedReason == nil && idle.rows.allSatisfy { $0.removeBlockedReason == nil })
     }
 
-    /// 조치 줄에 없는 이유(검사기가 만든 문제가 아닌 경우)는 행 문구에 그대로 적는다.
+    /// 검사기가 만든 문제가 아니라 조치 줄에 없는 이유는 행 문구에 그대로 적는다.
     @Test func reasonNotListedBelowIsShownInFull() {
         let check = EnvCheck(status: .error, report: nil, issues: [])
         let row = ResultPresentation.row(env: e1, check: check, snapshot: RunSnapshot(), selected: false)
