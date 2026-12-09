@@ -8,6 +8,8 @@
 // 선택한 환경 상세 아래 "환경 비교" 절(결과가 다른 테스트 먼저, 같은 테스트는 "모두 같음 N건" 한 줄로 접음).
 // 2026-12-02: 상세의 실패 목록 아래 "확인이 필요한 테스트 N" 절(AttentionListView). skip·xfail·비엄격 xpass를
 // (상태, 이유)별 한 줄로 묶어 접어 두고, 누르면 그 그룹의 테스트 이름을 펼친다. 그룹 값은 ResultPresentation.attentionGroups.
+// 10단계: 실패 행의 "파일:줄"을 누르면 VS Code에서 그 위치를 연다(눌러도 행은 펼쳐지지 않는다). 열지 못한 이유와
+// "실행 뒤 파일이 바뀜" 주의는 그 행 안에 한 줄로 보인다(모달 알림 없음). 판단은 PMHCore의 EditorOpener, 시스템 호출은 SystemEditor.
 // 입력: PopoverViewModel이 들고 있는 PopoverState(PMHCore의 ResultPresentation이 만든 값)와
 // 화면 안 상태(환경 추가 폼, 제거 확인, 펼친 실패 항목, 알림 문장).
 // 출력: 사용자 동작을 뷰 모델의 콜백으로 넘긴다. 등록 파일 저장·검사·파일 선택 창은 AppDelegate가 한다.
@@ -49,6 +51,12 @@ final class PopoverViewModel: ObservableObject {
     /// 펼친 "확인이 필요한 테스트" 그룹. "환경 id|그룹 id"로 기억한다(expandedFailures와 같은 이유).
     /// 팝오버를 새로 열면 접는다(prepareForFreshOpen). 다시 실행해도 같은 (상태, 이유) 그룹이면 펼친 채로 남는다.
     @Published private(set) var expandedAttention: Set<String> = []
+    /// 10단계: 실패 위치를 에디터로 연 결과(실패 항목 키 "환경 id|항목 id" 기준). 행 안에 한 줄로 보여 준다.
+    /// 새 결과가 정해질 때 모두 지우고, 팝오버를 새로 열 때는 실패 안내만 지운다(prepareForFreshOpen).
+    @Published private(set) var openFeedback: [String: EditorOpenFeedback] = [:]
+    /// 키마다 가장 최근 열기 요청의 번호. 늦게 도착한 이전 요청의 실패가 새 안내를 덮어쓰지 않게 하고,
+    /// 안내를 지울 때 함께 지워서 지운 뒤에 도착한 실패도 버린다.
+    private var openRequestIDs: [String: UUID] = [:]
     /// 9단계: "환경 비교" 절에서 모두 같은 테스트 목록을 펼쳤는지. 새로 열 때 접는다.
     @Published private(set) var comparisonSameExpanded = false
     /// 9단계: "환경 비교" 절로 스크롤하라는 요청 번호. 바뀔 때마다 화면이 그 절로 스크롤한다(묶음 요약 알림 클릭).
@@ -88,15 +96,16 @@ final class PopoverViewModel: ObservableObject {
     var onRunAll: (UUID) -> Void = { _ in }
     /// 9단계 [모두 중지]. 매개변수는 프로젝트 id. 그 프로젝트의 환경만 멈춘다.
     var onStopAll: (UUID) -> Void = { _ in }
+    /// 10단계 에디터 열기 요청이 나간 뒤. AppDelegate가 팝오버를 닫는다.
+    var onEditorOpened: () -> Void = {}
 
     private var registry = Registry()
     private var checks: [String: EnvCheck] = [:]
     private var snapshot = RunSnapshot()
     /// 폴더가 없는 프로젝트 id(8단계). update로 받는다.
     private var missingFolders: Set<UUID> = []
-    /// 사용자가 고른 프로젝트·환경. nil이면 기본 선택(실행 중인 환경, 없으면 첫 환경)을 쓴다.
-    private var preferredProjectID: UUID?
-    private var preferredEnvID: String?
+    /// 화면에 고정된 프로젝트·환경. 규칙은 SelectionMemory(PMHCore)에 있다.
+    private var selection = SelectionMemory()
     /// 제거 확인 중인 대상. removal은 이 값으로 매번 다시 만든다.
     private var removalTarget: RemovalTarget?
 
@@ -107,19 +116,31 @@ final class PopoverViewModel: ObservableObject {
     ///   - missingFolders: 폴더가 없는 프로젝트 id.
     func update(registry: Registry, checks: [String: EnvCheck], snapshot: RunSnapshot, notices: [String],
                 missingFolders: Set<UUID> = []) {
+        // 새 실행 결과가 정해지면 지난 결과 기준의 열기 안내를 지운다(그 뒤 파일이 복구됐거나 위치가 바뀌었을 수 있다).
+        if snapshot.finishedAt != self.snapshot.finishedAt || snapshot.runIDs != self.snapshot.runIDs {
+            if !openFeedback.isEmpty { openFeedback = [:] }
+            openRequestIDs = [:]
+        }
         self.registry = registry; self.checks = checks; self.snapshot = snapshot
         self.missingFolders = missingFolders
         if notices != self.notices { self.notices = notices }
         recompute()
     }
 
-    /// 사용자가 아이콘을 눌러 새로 열 때 부른다. 지난번 선택·폼·제거 확인을 지우고 기본 선택(실행 중인 환경)부터 보여 준다.
+    /// 사용자가 아이콘을 눌러 새로 열 때 부른다. 폼·제거 확인을 지운다. 선택은 지난번 것을 남기되 지금 실행 중인 환경이 있으면 그쪽으로 옮긴다(SelectionMemory.beginFreshOpen).
     /// 파일 선택 창 뒤에 다시 열 때는 부르지 않는다(이어서 하던 상태를 남기기 위함, AppDelegate.runPanelOutsidePopover).
     func prepareForFreshOpen() {
-        preferredProjectID = nil; preferredEnvID = nil
+        selection.beginFreshOpen(registry: registry, snapshot: snapshot)
         form = nil
         removalTarget = nil
         if comparisonSameExpanded { comparisonSameExpanded = false }
+        // 실패 안내는 지운다(그 뒤 파일이 복구됐을 수 있다). 주의 문구는 남긴다. 위치를 누르면 VS Code가 앞으로 와서
+        // 팝오버가 닫히므로, 남기지 않으면 사용자가 팝오버를 다시 열 때까지 주의를 볼 수 없다.
+        let failedKeys = openFeedback.filter { $0.value.isFailure }.keys
+        if !failedKeys.isEmpty {
+            openFeedback = openFeedback.filter { !$0.value.isFailure }
+            for key in failedKeys { openRequestIDs[key] = nil }
+        }
         // 비어 있으면 다시 넣지 않는다. 같은 값을 넣어도 @Published는 다시 그리기를 알린다.
         if !expandedAttention.isEmpty { expandedAttention = [] }
         recompute()
@@ -137,10 +158,7 @@ final class PopoverViewModel: ObservableObject {
     /// 캐릭터를 눌러 열 때 부른다. 캐릭터가 따르던 환경과 그 프로젝트를 골라 상세에 바로 보여 준다.
     /// 매개변수 envID: 캐릭터가 따르는 환경 id. nil이거나 등록에 없으면 기본 선택(prepareForFreshOpen 결과)을 그대로 둔다.
     func focusEnvironment(_ envID: String?) {
-        guard let envID = envID,
-              let project = registry.projects.first(where: { p in p.environments.contains { $0.id == envID } }) else { return }
-        preferredProjectID = project.id
-        preferredEnvID = envID
+        selection.focus(envID: envID, registry: registry)
         recompute()
     }
 
@@ -158,7 +176,7 @@ final class PopoverViewModel: ObservableObject {
     /// 프로젝트를 바꾸면 환경 선택은 새 프로젝트의 기본값으로 돌린다(다른 프로젝트의 환경 id가 남지 않게).
     /// 다른 프로젝트의 폼과 제거 확인도 닫는다. 남겨 두면 화면에 보이지 않는 프로젝트에 환경이 추가될 수 있다.
     func selectProject(_ id: UUID?) {
-        preferredProjectID = id; preferredEnvID = nil
+        selection.pickProject(id)
         if form?.projectID != id { form = nil }
         removalTarget = nil
         recompute()
@@ -169,15 +187,33 @@ final class PopoverViewModel: ObservableObject {
         if expandedFailures.contains(key) { expandedFailures.remove(key) } else { expandedFailures.insert(key) }
     }
 
+    /// 실패 위치를 에디터로 연다. 이유나 주의는 openFeedback에 넣어 그 행이 보여 준다.
+    /// - Parameters: key("환경 id|항목 id"), entry(실패 항목), finishedAt(그 결과가 정해진 시각).
+    func openLocation(key: String, entry: FailureEntry, finishedAt: Date?) {
+        let adapter = VSCodeAdapter()
+        let requestID = UUID()
+        openRequestIDs[key] = requestID
+        let environment = SystemEditor.environment { [weak self] failed in
+            // 이 키의 가장 최근 요청이고 그 뒤 안내를 지우지 않았을 때만 쓴다.
+            guard let self = self, self.openRequestIDs[key] == requestID else { return }
+            self.openFeedback[key] = .failed(reason: EditorOpener.launchFailedReason(failed))
+        }
+        let feedback = EditorOpener.open(target: entry.target, finishedAt: finishedAt, adapter: adapter, environment: environment)
+        // 조용히 열렸으면 지난 안내를 지운다.
+        openFeedback[key] = feedback.message == nil ? nil : feedback
+        // 팝오버를 닫는 이유: 앱이 활성 상태가 아니면 .transient 팝오버가 저절로 닫히지 않는다.
+        // 팝오버 창은 메뉴 막대 층이라 VS Code의 "열까요?" 확인 창을 가린다.
+        // 주의 문구(실행 뒤 수정)는 openFeedback에 남아 다시 열면 보인다.
+        if !feedback.isFailure { onEditorOpened() }
+    }
+
     /// "확인이 필요한 테스트" 그룹을 펼치거나 접는다. 매개변수 key: "환경 id|그룹 id".
     func toggleAttention(_ key: String) {
         if expandedAttention.contains(key) { expandedAttention.remove(key) } else { expandedAttention.insert(key) }
     }
 
     func selectEnvironment(_ id: String) {
-        // 지금 보이는 프로젝트를 고정한다. 고정하지 않으면 실행이 끝나 기본 프로젝트가 바뀔 때 화면이 튄다.
-        preferredProjectID = state.selectedProjectID
-        preferredEnvID = id
+        selection.pickEnvironment(id, shownProjectID: state.selectedProjectID)
         recompute()
     }
 
@@ -223,8 +259,7 @@ final class PopoverViewModel: ObservableObject {
                 return
             }
             form = nil
-            preferredProjectID = project.id
-            preferredEnvID = newID
+            selection.select(projectID: project.id, envID: newID)
             recompute()
         }
     }
@@ -264,8 +299,10 @@ final class PopoverViewModel: ObservableObject {
 
     private func recompute() {
         let next = ResultPresentation.build(registry: registry, checks: checks, snapshot: snapshot,
-                                            preferredProjectID: preferredProjectID, preferredEnvID: preferredEnvID,
+                                            preferredProjectID: selection.projectID, preferredEnvID: selection.envID,
                                             missingFolders: missingFolders)
+        // 보이는 선택을 바로 고정한다. 기본값이 실행 상태를 따라가므로, 고정하지 않으면 실행이 끝날 때 선택이 튄다.
+        selection.pin(to: next)
         if next != state { state = next }
         // 폼의 프로젝트가 등록에서 사라졌으면 폼을 닫는다. 남기면 [추가]가 없는 프로젝트를 가리킨다.
         if let f = form, !registry.projects.contains(where: { $0.id == f.projectID }) { form = nil }
@@ -796,7 +833,7 @@ struct DetailView: View {
             }
             if !detail.failures.isEmpty {
                 Divider()
-                FailureListView(envID: detail.envID, entries: detail.failures, model: model)
+                FailureListView(envID: detail.envID, entries: detail.failures, finishedAt: detail.runFinishedAt, model: model)
             }
             // 실패 목록 아래에 둔다. 판정과 관계없이 skip·xfail·xpass가 1건 이상이면 보인다(attentionTitle이 nil이 아님).
             if let title = detail.attentionTitle {
@@ -888,6 +925,8 @@ struct CountsView: View {
 struct FailureListView: View {
     let envID: String
     let entries: [FailureEntry]
+    /// 이 결과가 정해진 시각. 위치를 열 때 파일이 그 뒤에 수정됐는지 비교한다.
+    let finishedAt: Date?
     /// 펼친 항목은 뷰 모델이 기억한다(@State를 쓸 수 없는 이유는 파일 상단 참고).
     @ObservedObject var model: PopoverViewModel
 
@@ -898,9 +937,12 @@ struct FailureListView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(entries) { entry in
                         let key = envID + "|" + entry.id
-                        FailureRowView(entry: entry, isExpanded: model.expandedFailures.contains(key)) {
+                        FailureRowView(entry: entry, isExpanded: model.expandedFailures.contains(key),
+                                       feedback: model.openFeedback[key], toggle: {
                             model.toggleFailure(key)
-                        }
+                        }, openLocation: {
+                            model.openLocation(key: key, entry: entry, finishedAt: finishedAt)
+                        })
                     }
                 }
             }
@@ -909,38 +951,64 @@ struct FailureListView: View {
     }
 }
 
-/// 실패 한 줄. 누르면 펼쳐져 단계별 오류 메시지와 traceback을 보여 준다.
+/// 실패 한 줄. 누르면 펼쳐져 단계별 오류 메시지와 traceback을 보여 주고, "파일:줄"을 누르면 VS Code에서 그 위치를 연다.
+/// 펼치기 Button(화살표, 이름, 요약)과 위치 Button을 형제로 둔다. 위치 Button을 펼치기 Button 안에 넣으면 누름이 겹친다.
+/// 이렇게 두면 키보드 포커스와 VoiceOver가 진짜 버튼 둘만 읽는다. 상태 줄의 나머지 빈 곳은 마우스로만 펼쳐지게 탭 제스처를 붙인다.
 struct FailureRowView: View {
     let entry: FailureEntry
     let isExpanded: Bool
+    /// 위치를 연 결과(이유 또는 주의). 없으면 줄을 그리지 않는다.
+    let feedback: EditorOpenFeedback?
     let toggle: () -> Void
+    let openLocation: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(action: toggle) {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption).foregroundStyle(.secondary).frame(width: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // nodeid는 길어서 접힌 상태에서는 가운데를 줄인다(파일명과 테스트 이름이 둘 다 보이게).
-                        Text(entry.title).font(.system(size: 11, design: .monospaced))
-                            .lineLimit(isExpanded ? nil : 1).truncationMode(.middle)
-                        HStack(spacing: 6) {
-                            Text(entry.statusLabel).foregroundStyle(toneColor(entry.tone))
-                            if let location = entry.locationText {
-                                Text(location).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+            VStack(alignment: .leading, spacing: 2) {
+                Button(action: toggle) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.caption).foregroundStyle(.secondary).frame(width: 10)
+                        VStack(alignment: .leading, spacing: 2) {
+                            // nodeid는 길어서 접힌 상태에서는 가운데를 줄인다(파일명과 테스트 이름이 둘 다 보이게).
+                            Text(entry.title).font(.system(size: 11, design: .monospaced))
+                                .lineLimit(isExpanded ? nil : 1).truncationMode(.middle)
+                            if !isExpanded, let summary = entry.summary {
+                                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
-                        .font(.caption)
-                        if !isExpanded, let summary = entry.summary {
-                            Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // 상태·위치 줄은 제목 아래에 화살표 폭만큼 들여 쓴다. 빈 곳과 상태 글자는 마우스로 누르면 펼쳐진다.
+                HStack(spacing: 6) {
+                    Text(entry.statusLabel).foregroundStyle(toneColor(entry.tone))
+                        .contentShape(Rectangle()).onTapGesture(perform: toggle)
+                    if let location = entry.locationText, entry.target != nil {
+                        Button(action: openLocation) {
+                            Text(location).foregroundStyle(Color.accentColor).lineLimit(1).truncationMode(.head)
                         }
+                        .buttonStyle(.plain)
+                        .help("VS Code에서 열기")
+                    } else {
+                        // 위치가 없으면 눌러 볼 곳이 없으므로 이유를 처음부터 적어 둔다.
+                        Text(EditorOpener.noLocationReason).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
+                        .contentShape(Rectangle()).onTapGesture(perform: toggle)
                 }
-                .contentShape(Rectangle())
+                .font(.caption)
+                .padding(.leading, 16)
+                if let feedback = feedback, let message = feedback.message {
+                    Text(message).font(.caption)
+                        .foregroundStyle(toneColor(feedback.isFailure ? .failed : .attention))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 16)
+                }
             }
-            .buttonStyle(.plain)
             if isExpanded {
                 ForEach(Array(entry.sections.enumerated()), id: \.offset) { _, section in
                     SectionView(section: section)

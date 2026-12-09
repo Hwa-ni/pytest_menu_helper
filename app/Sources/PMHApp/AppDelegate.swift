@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             NSPasteboard.general.setString(command, forType: .string)
         }
         popoverModel.onRelocateProject = { [weak self] id in self?.relocateProject(id) }
+        popoverModel.onEditorOpened = { [weak self] in self?.popover.performClose(nil) }
         let hosting = NSHostingController(rootView: PopoverRootView(model: popoverModel))
         // 팝오버 크기를 SwiftUI 내용 크기에 맞춘다. 좌우 두 단의 높이는 화면 쪽에서 고정하므로(PopoverRootView.bodyHeight)
         // 폼을 열거나 실패를 펼쳐도 팝오버는 커지지 않고 그 단 안에서 스크롤한다. 경고·안내 줄이 생길 때만 커진다.
