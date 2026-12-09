@@ -141,7 +141,7 @@ public enum NotificationPresentation {
     // MARK: 묶음 요약
 
     /// 환경이 1개뿐인 묶음은 낱개 규칙을 따른다. 환경 이름과 건수가 보이는 낱개 알림이 더 많은 것을 알려 준다.
-    /// 캐릭터 규칙(CharacterPresentation.isGroup)과 같다.
+    /// 환경 2개 이상 기준은 캐릭터(CharacterPresentation.isGroup)와 같다. 캐릭터는 등록에 남은 환경이 있는지도 본다.
     static func isGroup(_ batch: BatchState) -> Bool { batch.envIDs.count >= 2 }
 
     /// 요약 본문 한 칸. outcome은 사용자가 멈춘 환경이면 nil일 수 있다.
