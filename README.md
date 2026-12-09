@@ -88,7 +88,7 @@ pkill -x PMHApp; sleep 1.5; open ~/.pmh-build/PytestMenuHelper.app
 직접 빌드하지 않고 CI가 만든 .app을 받을 수도 있습니다(`.github/workflows/ci.yml`).
 
 - 모든 브랜치 push마다 Python 테스트(3.9·3.12·3.13)와 Swift 테스트를 돌립니다. Swift 테스트가 통과하면 `PytestMenuHelper.zip`을 그 실행의 Artifacts에 14일간 올립니다.
-- `v`로 시작하는 태그(예: `v0.3.0`)를 push하면 모든 테스트가 통과한 뒤 같은 zip을 Releases에도 붙입니다.
+- `v`로 시작하는 태그(예: `v0.1.0`)를 push하면 모든 테스트가 통과한 뒤 같은 zip을 Releases에도 붙입니다.
 - 이 .app은 저장소 경로 대신 git 주소로 플러그인 설치 명령을 보여 줍니다. 주소 끝은 태그 빌드면 그 태그, 브랜치 빌드면 그 커밋입니다.
 - Apple Silicon(arm64) 전용이고 ad-hoc 서명입니다. 다른 Mac에서는 Gatekeeper(macOS 실행 차단 기능)가 막을 수 있습니다. 시스템 설정 > 개인정보 보호 및 보안에서 [그래도 열기]로 허용합니다(macOS 14 이하는 Finder에서 우클릭 > [열기]). 받은 .app을 다른 Mac에서 실행해 보지는 않았습니다.
 
