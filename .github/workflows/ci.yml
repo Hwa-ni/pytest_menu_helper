@@ -18,7 +18,8 @@ concurrency:
 jobs:
   python:
     name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    # 플러그인을 쓰는 곳이 macOS다. ubuntu-latest(26.04)에는 3.9 설치본도 없다.
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
