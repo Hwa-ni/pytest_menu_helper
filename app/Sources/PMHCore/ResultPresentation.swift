@@ -14,6 +14,8 @@
 // 등록하지 않은 Python으로 돌린 실행은 결과를 숨기고 팝오버 위 안내 한 줄(terminalNotice)만 보인다.
 // 2026-12-02(사용자 요청 "확인 필요라고만 나오고 아래에 아무것도 없다"): 상세의 실패 목록 아래 "확인이 필요한 테스트 N" 절.
 // skip·xfail·비엄격 xpass 테스트를 (상태, 이유)별 그룹으로 묶는다(AttentionGroup, attentionGroups). 판정과 관계없이 채운다.
+// 10단계: 실패 항목(FailureEntry.target)에 에디터로 열 위치를 함께 담고, 끝난 결과의 시각(runFinishedAt)을 상세에 둔다.
+// 열기 규칙과 안내 문구는 EditorOpening.swift.
 
 import Foundation
 
@@ -87,6 +89,8 @@ public struct FailureEntry: Equatable, Identifiable {
     /// 접힌 상태에서 보여 줄 한 줄 요약.
     public var summary: String?
     public var sections: [FailureSection]
+    /// 10단계: 눌러서 에디터로 열 위치(절대 경로·줄). locationText와 같은 우선순위로 고른다. 위치가 없으면 nil.
+    public var target: EditorTarget? = nil
 }
 
 /// "확인이 필요한 테스트" 절의 한 그룹. 같은 상태(skip·xfail·xpass)와 같은 이유를 가진 테스트를 한 줄로 묶는다.
@@ -147,6 +151,9 @@ public struct EnvDetailModel: Equatable {
     /// 실패 목록 아래 "확인이 필요한 테스트" 절의 그룹(xpass, xfail, skip 순). 해당 테스트가 없으면 비어 있고 절을 숨긴다.
     /// 끝난 실행(집계 결과가 있는 경우)에서만 채운다. 실행 중·미완료에는 테스트별 결과가 없다.
     public var attentionGroups: [AttentionGroup] = []
+    /// 10단계: 이 결과가 정해진 시각. 실패 위치를 열 때 파일이 그 뒤에 수정됐는지 비교하는 기준이다.
+    /// 끝난 실행에서만 채우고, 시각을 모르는 결과(테스트에서 만든 값 등)는 nil이라 비교하지 않는다.
+    public var runFinishedAt: Date? = nil
 
     /// 절 제목 "확인이 필요한 테스트 N". N은 그룹에 든 테스트 수의 합(skipped + xfailed + xpassed). 그룹이 없으면 nil.
     public var attentionTitle: String? {
@@ -491,7 +498,8 @@ public enum ResultPresentation {
                 id: "collect#\(i)", title: record.nodeid ?? "(수집 대상 불명)", statusLabel: "수집 오류", tone: .failed,
                 locationText: locationText(path: f?.path, line: f?.line, root: root),
                 summary: f?.message,
-                sections: [FailureSection(title: "수집 단계", message: f?.message, detail: f?.detail)]))
+                sections: [FailureSection(title: "수집 단계", message: f?.message, detail: f?.detail)],
+                target: EditorTarget.choose(failure: SourceLocation(path: f?.path, line: f?.line), definition: nil)))
         }
         let labels: [String: String] = ["failed": "실패", "error": "오류", "incomplete": "미완료"]
         for test in summary.tests {
@@ -515,7 +523,10 @@ public enum ResultPresentation {
             let title = test.occurrence > 1 ? "\(test.nodeid) (\(test.occurrence)번째)" : test.nodeid
             entries.append(FailureEntry(id: "\(test.nodeid)#\(test.occurrence)", title: title, statusLabel: label,
                                         tone: test.status == "incomplete" ? .attention : .failed,
-                                        locationText: location, summary: summaryLine, sections: sections))
+                                        locationText: location, summary: summaryLine, sections: sections,
+                                        target: EditorTarget.choose(
+                                            failure: first.map { SourceLocation(path: $0.path, line: $0.line) },
+                                            definition: test.location)))
         }
         return entries
     }
@@ -583,10 +594,11 @@ public enum ResultPresentation {
     ///   - external: 이 환경에서 진행 중인 터미널 실행(없으면 nil). 앱 실행 중이면 앱 실행을 먼저 보여 준다.
     ///   - source: 마지막 결과의 출처. 터미널이면 안내 첫 줄에 적는다.
     ///   - terminalNote: 터미널 실행 감지 조건 안내(ManagementPresentation.terminalDetectionNote). 맨 끝에 붙인다.
+    ///   - finishedAt: 마지막 결과가 정해진 시각(RunSnapshot.finishedAt). 끝난 실행의 runFinishedAt이 된다.
     public static func detail(envID: String, active: ActiveRun?, outcome: RunOutcome?,
                               elapsed: TimeInterval?, blockedReason: String?,
                               external: ExternalActive? = nil, source: RunSource? = nil,
-                              terminalNote: String? = nil) -> EnvDetailModel {
+                              terminalNote: String? = nil, finishedAt: Date? = nil) -> EnvDetailModel {
         var model = EnvDetailModel(envID: envID, headline: "아직 실행하지 않았습니다", tone: .idle,
                                    progressRing: emptyRing(caption: "진행"), passRing: emptyRing(caption: "통과율"),
                                    elapsedText: "—", liveStartedAt: nil, counts: [], failures: [], notes: [])
@@ -634,6 +646,7 @@ public enum ResultPresentation {
                 model.passRing = passRing(passed: s.counts["passed"] ?? 0, total: total)
                 model.counts = countItems(s.counts)
                 model.failures = failureEntries(s)
+                model.runFinishedAt = finishedAt
                 // 판정과 관계없이 채운다. 실패가 있는 실행에서도 skip·xfail이 함께 있으면 실패 목록 아래에 보인다.
                 model.attentionGroups = attentionGroups(s)
                 if let n = s.counts["not_run"], n > 0 {
@@ -703,8 +716,9 @@ public enum ResultPresentation {
     ///   - snapshot: 실행 상태.
     ///   - preferredProjectID·preferredEnvID: 사용자가 고른 값. 없거나 지금 목록에 없으면 기본값을 쓴다.
     ///   - missingFolders: 폴더가 없는 프로젝트 id(ProjectFolderCheck.missing). 기본값은 빈 집합(모두 있음).
-    /// 기본 선택: 프로젝트는 실행 중인 환경이 있는 프로젝트, 없으면 첫 프로젝트.
-    /// 환경은 그 프로젝트에서 실행 중인 환경, 없으면 첫 환경.
+    /// 기본 선택: 프로젝트는 실행 중인 환경이 있는 프로젝트, 없으면 결과가 가장 최근에 정해진 환경의 프로젝트, 없으면 첫 프로젝트.
+    /// 환경은 그 프로젝트에서 실행 중인 환경, 없으면 결과가 가장 최근에 정해진 환경, 없으면 첫 환경.
+    /// 이 기본값은 고른 값이 없거나 등록에서 사라졌을 때만 쓴다. 지난 선택을 남길지와 실행 중인 환경이 이기는지는 SelectionMemory가 정한다.
     public static func build(registry: Registry, checks: [String: EnvCheck], snapshot: RunSnapshot,
                              preferredProjectID: UUID?, preferredEnvID: String?,
                              missingFolders: Set<UUID> = []) -> PopoverState {
@@ -718,11 +732,12 @@ public enum ResultPresentation {
         // 동시 실행 중이면 가장 나중에 시작한 앱 실행을 기본 선택 기준으로 쓴다(차례 기다림은 뺀다).
         let activeEnv = snapshot.latestActive?.envID
         // 기본 선택에 쓸 "지금 돌고 있는" 환경: 앱 실행이 먼저, 없으면 가장 나중에 시작한 터미널 실행.
-        let liveEnv = activeEnv ?? snapshot.external.values.max {
-            ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast)
-        }?.envID
+        let liveEnv = DefaultSelection.liveEnvID(snapshot)
+        let allEnvs = registry.projects.flatMap(\.environments)
+        let lastFinished = DefaultSelection.lastFinishedEnvID(in: allEnvs, snapshot)
         let project = registry.projects.first { $0.id == preferredProjectID }
             ?? registry.projects.first { p in p.environments.contains { $0.id == liveEnv } }
+            ?? registry.projects.first { p in p.environments.contains { $0.id == lastFinished } }
             ?? registry.projects[0]
         state.selectedProjectID = project.id
         state.selectedProjectPath = project.path
@@ -738,6 +753,8 @@ public enum ResultPresentation {
         let env = project.environments.first { $0.id == preferredEnvID }
             ?? project.environments.first { $0.id == activeEnv }
             ?? project.environments.first { $0.id == liveEnv }
+            ?? DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot)
+                .flatMap { id in project.environments.first { $0.id == id } }
             ?? project.environments[0]
         state.selectedEnvID = env.id
         state.rows = project.environments.map {
@@ -749,7 +766,8 @@ public enum ResultPresentation {
         state.detail = detail(envID: env.id, active: active, outcome: snapshot.results[env.id],
                               elapsed: snapshot.elapsed[env.id], blockedReason: blocked,
                               external: snapshot.external[env.id], source: snapshot.sources[env.id],
-                              terminalNote: ManagementPresentation.terminalDetectionNote(checks[env.id]))
+                              terminalNote: ManagementPresentation.terminalDetectionNote(checks[env.id]),
+                              finishedAt: snapshot.finishedAt[env.id])
         state.detail?.info = ManagementPresentation.environmentInfo(env: env, check: checks[env.id])
         state.comparison = EnvComparison.build(project: project, checks: checks, snapshot: snapshot, selectedEnvID: env.id)
         return state
