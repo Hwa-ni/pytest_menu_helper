@@ -54,29 +54,26 @@ public enum Interpreter {
                 fixCommand: "uv pip install --python \(q) \"pytest>=8.4\""))
         }
         if !report.pluginInstalled {
-            let repo = repoPath.map(shellQuote) ?? "<이 저장소 경로>"
             issues.append(Issue(
                 code: .pluginMissing, severity: .actionNeeded,
                 message: "pytest-menu-helper 플러그인이 설치되어 있지 않습니다.",
-                fixCommand: "uv pip install --python \(q) -e \(repo)"))
+                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
         }
         if report.pluginInstalled, !pluginSupportsRunID(report.pluginVersion) {
-            let repo = repoPath.map(shellQuote) ?? "<이 저장소 경로>"
             let have = report.pluginVersion.map { "(설치됨 \($0))" } ?? "(버전 확인 불가)"
             issues.append(Issue(
                 code: .pluginOutdated, severity: .actionNeeded,
                 message: "플러그인 업데이트가 필요합니다 \(have). 앱이 정한 실행 ID(PMH_RUN_ID)는 \(minPluginVersion.map(String.init).joined(separator: ".")) 이상에서 지원합니다.",
-                fixCommand: "uv pip install --python \(q) -e \(repo)"))
+                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
         }
         // 0.2.x: 앱 실행은 정상이지만 다른 터미널 실행은 pid가 없어 끝났는지 확인할 수 없다(미완료로만 남는다).
         // 구버전(0.2.0 미만) 안내가 이미 있으면 같은 명령이 두 번 보이지 않게 넣지 않는다.
         if report.pluginInstalled, pluginSupportsRunID(report.pluginVersion),
            !isAtLeast(versionNumbers(report.pluginVersion), terminalPluginVersion) {
-            let repo = repoPath.map(shellQuote) ?? "<이 저장소 경로>"
             issues.append(Issue(
                 code: .pluginNoTerminalSupport, severity: .actionNeeded,
                 message: "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 \(terminalPluginVersion.map(String.init).joined(separator: ".")) 이상이 필요합니다(설치됨 \(report.pluginVersion ?? "?")). 앱에서 실행하는 데는 문제없습니다.",
-                fixCommand: "uv pip install --python \(q) -e \(repo)"))
+                fixCommand: "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"))
         }
         if report.fastapiVersion == nil {
             issues.append(Issue(
@@ -113,6 +110,14 @@ public enum Interpreter {
     static func isAtLeast(_ v: [Int], _ min: [Int]) -> Bool {
         for (a, b) in zip(v + [0, 0], min) where a != b { return a > b }
         return true
+    }
+
+    /// 플러그인 설치 대상. 로컬 빌드는 저장소 경로(편집 가능 설치), CI 빌드는 git 주소를 받는다.
+    /// uv는 git 주소의 -e를 "Git sources cannot be editable"로 거부하므로 git 주소에는 붙이지 않는다.
+    public static func pluginInstallTarget(_ repoPath: String?) -> String {
+        guard let source = repoPath, !source.isEmpty else { return "-e <이 저장소 경로>" }
+        if source.hasPrefix("git+") { return shellQuote(source) }
+        return "-e " + shellQuote(source)
     }
 
     /// 셸에 붙여 넣어도 안전하도록 따옴표로 감싼다(공백·특수문자 포함 경로 대응).

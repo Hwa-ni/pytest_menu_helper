@@ -40,6 +40,16 @@ private func codes(_ c: EnvCheck) -> [IssueCode] { c.issues.map(\.code) }
         #expect(c.issues[0].fixCommand == "uv pip install --python '/my venv/bin/python' -e /repo/pmh")
     }
 
+    // CI 빌드 앱은 저장소 경로 대신 git 주소를 받는다. 개인 경로가 배포 앱에 들어가지 않게 하려는 것이다.
+    @Test func pluginInstallTargetUsesGitURLWithoutEditableFlag() {
+        let url = "git+https://github.com/owner/repo@v1.0.0"
+        let c = Interpreter.interpret(report: report(plugin: false), pythonPath: "/p", repoPath: url)
+        #expect(c.issues[0].fixCommand == "uv pip install --python /p \(url)")
+        #expect(Interpreter.pluginInstallTarget(nil) == "-e <이 저장소 경로>")
+        #expect(Interpreter.pluginInstallTarget("") == "-e <이 저장소 경로>")
+        #expect(Interpreter.pluginInstallTarget("/a b") == "-e '/a b'")
+    }
+
     @Test func missingFastapiIsWarningOnly() {
         let c = Interpreter.interpret(report: report(fastapi: nil), pythonPath: "/p", repoPath: nil)
         #expect(c.status == .actionNeeded)
