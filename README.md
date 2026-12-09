@@ -115,13 +115,13 @@ app/test.sh                            # Swift 테스트
 
 ### 수집과 집계만 확인하기
 
-앱 없이 플러그인과 집계기만 돌려 볼 수 있습니다.
+앱 없이 플러그인과 집계기만 돌려 볼 수 있습니다. `.[dev]`를 설치한 환경의 Python으로 실행합니다(`.menu-events/`는 git이 무시합니다).
 
 ```sh
 mkdir -p .menu-events
-python -m pytest -p pytest_menu_helper.plugin \
+~/.venvs/<이름>/bin/python -m pytest -p pytest_menu_helper.plugin \
   --menu-events .menu-events/demo.jsonl examples/fastapi_demo
-python -m pytest_menu_helper.aggregate .menu-events/demo.jsonl
+~/.venvs/<이름>/bin/python -m pytest_menu_helper.aggregate .menu-events/demo.jsonl
 ```
 
 이 샘플의 예상 결과는 통과 1건, 실패 1건이고 pytest 종료 코드는 1입니다. 플러그인을 설치한 환경이면 `-p`와 `--menu-events` 없이도 자동으로 기록합니다. 화면 없이 앱의 실행 로직을 돌려 보는 `pmh-run`은 [docs/APP.md](docs/APP.md)의 "개발용 통합 검증" 절에 있습니다.
