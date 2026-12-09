@@ -81,7 +81,7 @@ pkill -x PMHApp; sleep 1.5; open ~/.pmh-build/PytestMenuHelper.app
 
 첫 실행 때 알림 권한 창이 뜨면 [허용]을 누릅니다. 창이 안 보이고 팝오버 맨 아래에 "알림이 꺼져 있습니다…"가 보이면 [설정 열기]로 시스템 설정 > 알림 > pytest Menu Helper에서 허용합니다.
 
-저장소를 옮기거나 이름을 바꾸면 다시 빌드합니다. 빌드할 때 저장소 경로를 앱의 `Info.plist`(`PMHRepoPath`)에 기록하고, 앱이 보여 주는 플러그인 설치 명령이 그 경로를 쓰기 때문입니다.
+직접 빌드한 경우 저장소를 옮기거나 이름을 바꾸면 다시 빌드합니다. 빌드할 때 저장소 경로를 앱의 `Info.plist`(`PMHRepoPath`)에 기록하고, 앱이 보여 주는 플러그인 설치 명령이 그 경로를 쓰기 때문입니다.
 
 ### 3. GitHub Actions가 만든 .app 받기
 
@@ -90,6 +90,7 @@ pkill -x PMHApp; sleep 1.5; open ~/.pmh-build/PytestMenuHelper.app
 - 모든 브랜치 push마다 Python 테스트(3.9·3.12·3.13)와 Swift 테스트를 돌립니다. Swift 테스트가 통과하면 `PytestMenuHelper.zip`을 그 실행의 Artifacts에 14일간 올립니다.
 - `v`로 시작하는 태그(예: `v0.1.0`)를 push하면 모든 테스트가 통과한 뒤 같은 zip을 Releases에도 붙입니다.
 - 이 .app은 저장소 경로 대신 git 주소로 플러그인 설치 명령을 보여 줍니다. 주소 끝은 태그 빌드면 그 태그, 브랜치 빌드면 그 커밋입니다.
+- 앱이 보여 주는 설치 명령은 [uv](https://docs.astral.sh/uv/)와 git을 씁니다. 저장소를 받지 않은 Mac에도 이 둘은 있어야 합니다.
 - Apple Silicon(arm64) 전용이고 ad-hoc 서명입니다. 다른 Mac에서는 Gatekeeper(macOS 실행 차단 기능)가 막을 수 있습니다. 시스템 설정 > 개인정보 보호 및 보안에서 [그래도 열기]로 허용합니다(macOS 14 이하는 Finder에서 우클릭 > [열기]). 받은 .app을 다른 Mac에서 실행해 보지는 않았습니다.
 
 직접 빌드한 .app을 다른 Mac으로 복사해 가는 것도 같은 이유로 권하지 않습니다. 그 Mac에서 직접 빌드합니다.
@@ -97,7 +98,7 @@ pkill -x PMHApp; sleep 1.5; open ~/.pmh-build/PytestMenuHelper.app
 ### 4. 프로젝트와 환경 등록
 
 1. 메뉴 막대의 여우 아이콘을 왼쪽 클릭해 팝오버를 엽니다.
-2. [+ 프로젝트]로 프로젝트 폴더를 고릅니다(예: `examples/slow_demo`). 이어서 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 고르고 [추가]를 누릅니다.
+2. [+ 프로젝트]로 프로젝트 폴더를 고릅니다(저장소를 받았다면 예: `examples/slow_demo`). 이어서 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 고르고 [추가]를 누릅니다.
 3. 환경 행이 "실행 전"이고 ▶가 켜져 있으면 준비 끝입니다. "조치 필요"면 [명령 복사]로 설치 명령을 복사해 터미널에서 실행한 뒤 "⋯ > 이 환경 다시 검사"를 누릅니다.
 
 여러 환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다(샘플은 `examples/multi_env_demo`). 프로젝트 폴더를 옮기거나 이름을 바꾸면 "프로젝트 폴더가 없습니다"와 [폴더 다시 지정]이 보입니다. 새 폴더를 고르면 등록한 환경은 그대로 두고 경로만 바뀝니다.

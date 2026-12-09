@@ -38,7 +38,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 - Bundle ID `dev.yohwan.pytest-menu-helper`, `LSUIElement=true`(Dock 아이콘 없음). 종료는 아이콘 오른쪽 클릭(또는 control+클릭)의 "종료"(팝오버의 [종료]는 2026-11-23에 뺐다).
 - 메뉴 아이콘은 `assets/mascot-fox-menubar.svg`를 번들에 복사해 `NSImage`로 읽는다(원본은 수정하지 않음). 읽지 못하면 기본 기호로 대체한다.
 - 캐릭터 포즈 SVG 다섯 개(`mascot-fox`, `-animated`, `-success`, `-error`, `-attention`)도 번들 `Resources/`에 복사한다. 하나라도 없으면 빌드가 멈춘다.
-- 빌드 때 이 저장소 경로를 `Info.plist`(`PMHRepoPath`)에 기록해 플러그인 설치 명령에 쓴다.
+- 빌드 때 이 저장소 경로를 `Info.plist`(`PMHRepoPath`)에 기록해 플러그인 설치 명령에 쓴다. CI 빌드는 경로 대신 git 주소(`PMH_PLUGIN_SOURCE`)를 기록한다.
 - **알려진 도구 문제:** Command Line Tools만 있으면 swift-testing 매크로 플러그인이 `.../swift/host/plugins/testing/`에 있어 컴파일러가 못 찾을 때가 있다. 소스를 바꾼 뒤 `swift test`가 `plugin for module 'TestingMacros' not found`로 실패한다. `app/test.sh`는 `-Xswiftc -plugin-path`로 그 폴더를 넘겨 이 문제를 피한다(재컴파일 3회 연속 통과 확인). 직접 `swift test`를 쓰면 실패할 수 있다. 테스트 파일에 POSIX `write`와 겹치는 전역 함수 이름(`write`)을 쓰면 같은 오류가 반복되므로 쓰지 않는다.
 - 이 Mac은 Command Line Tools만 있어 **XCTest가 없다.** 그래서 테스트는 swift-testing(`import Testing`)으로 작성했고 `swift test`로 실행된다.
 
@@ -88,7 +88,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 | 조치 필요 | 플러그인 미설치, **플러그인 구버전(0.2.0 미만, `PMH_RUN_ID` 미지원)**, FastAPI 누락(경고) |
 | 준비됨 | 위 문제 없음 |
 
-앱은 환경을 변경하지 않는다. 조치는 명령을 보여 주고 클립보드 복사만 한다. 예: `uv pip install --python <경로> -e <이 저장소 경로>`.
+앱은 환경을 변경하지 않는다. 조치는 명령을 보여 주고 클립보드 복사만 한다. 예: `uv pip install --python <경로> -e <이 저장소 경로>`(CI 빌드는 `-e` 없이 `git+https://...@<태그>`).
 Python 후보: `<프로젝트>/.venv/bin/python`, `~/.venvs/*/bin/python`, 그 밖에는 파일 선택 창("다른 파일 선택...").
 
 ## 4단계: pytest 실행과 결과 연결
