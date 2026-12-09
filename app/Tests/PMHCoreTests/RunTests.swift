@@ -335,8 +335,9 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
         #expect(FileManager.default.fileExists(atPath: fx.paths.eventsFile(runID: runID).path))
     }
 
+    /// ok는 0/2에 0.6초만 머물러 느린 CI에서 그 순간을 놓친다.
     @Test func progressShowsDoneOverTotalWhileRunning() async throws {
-        let fx = try Fixture(mode: "ok", aggregate: Self.aggJSON)
+        let fx = try Fixture(mode: "slow", aggregate: Self.aggJSON)
         let c = fx.controller()
         _ = c.start(envID: "e", pythonPath: fx.python.path, projectPath: fx.project.path)
         #expect(await waitUntil { c.snapshot.actives["e"]?.phase == .running(done: 0, total: 2) })
