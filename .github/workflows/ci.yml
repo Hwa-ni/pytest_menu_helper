@@ -49,6 +49,8 @@ jobs:
           recorded=$(/usr/libexec/PlistBuddy -c "Print :PMHRepoPath" "$HOME/.pmh-build/PytestMenuHelper.app/Contents/Info.plist")
           echo "PMHRepoPath=$recorded"
           test "$recorded" = "$PMH_PLUGIN_SOURCE"
+          # 빌드한 컴퓨터의 경로가 실행 파일에 박히면 다른 Mac에서 잘못된 곳을 찾는다.
+          ! strings -a "$HOME/.pmh-build/PytestMenuHelper.app/Contents/MacOS/PMHApp" | grep -E '/Users/|/runner/'
       - name: zip으로 묶기
         # ditto는 서명과 확장 속성을 보존한다. zip 명령으로 묶으면 서명이 깨질 수 있다.
         run: ditto -c -k --keepParent "$HOME/.pmh-build/PytestMenuHelper.app" PytestMenuHelper.zip
