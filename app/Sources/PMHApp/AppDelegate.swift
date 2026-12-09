@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private let popoverModel = PopoverViewModel()
     /// 아이콘을 눌러 닫을 때 바로 다시 열리는 것을 막는 데 쓴다(togglePopover 참고).
     private var popoverClosedAt: Date?
+    private var resignKeyObserver: NSObjectProtocol?
+    private let dismissWatcher = PopoverDismissWatcher()
     /// 메뉴 막대 아이콘 또는 캐릭터. 선택 창 뒤에 다시 열 때 같은 자리에 연다.
     private weak var popoverAnchor: NSView?
     /// NSApplication이 준비되기 전에 창을 만들지 않도록 applicationDidFinishLaunching에서 만든다.
@@ -303,8 +305,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         popover.contentViewController?.view.window?.makeKey()
     }
 
+    /// .transient는 바깥 클릭만 본다. 다른 앱 전환, Spotlight, 앱 안 다른 창이 키를 가져가는 경우도 닫는다.
+    /// 팝오버 안의 메뉴·Picker는 키 창을 바꾸지 않아 닫히지 않는다.
+    func popoverDidShow(_ notification: Notification) {
+        dismissWatcher.onDismiss = { [weak self] in
+            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
+            self.popover.performClose(nil)
+        }
+        dismissWatcher.start()
+        guard let window = popover.contentViewController?.view.window else { return }
+        resignKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            // 선택 창은 runPanelOutsidePopover가 닫고 다시 연다.
+            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
+            self.popover.performClose(nil)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
         popoverClosedAt = Date()
+        dismissWatcher.stop()
+        if let observer = resignKeyObserver {
+            NotificationCenter.default.removeObserver(observer)
+            resignKeyObserver = nil
+        }
     }
 
     /// body는 메인 스레드에서 동기로(runModal) 끝나야 한다.
