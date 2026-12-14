@@ -201,6 +201,12 @@ struct PopoverRootView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.name).font(.headline).lineLimit(1)
                 Text(row.versionText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                if let projectID = state.selectedProjectID {
+                    Button { model.onOpenMap(projectID, row.id) } label: { Label("프로젝트 맵", systemImage: "map") }
+                        .controlSize(.small)
+                        .help(MapPresentation.openButtonHelp)
+                }
             }
         }
     }

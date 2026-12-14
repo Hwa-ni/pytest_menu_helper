@@ -63,6 +63,8 @@ final class PopoverViewModel: ObservableObject {
     var onStopAll: (UUID) -> Void = { _ in }
     /// AppDelegate가 팝오버를 닫는다.
     var onEditorOpened: () -> Void = {}
+    /// 프로젝트 id, 환경 id. AppDelegate가 팝오버를 닫고 맵 창을 연다.
+    var onOpenMap: (UUID, String) -> Void = { _, _ in }
 
     private var registry = Registry()
     private var checks: [String: EnvCheck] = [:]

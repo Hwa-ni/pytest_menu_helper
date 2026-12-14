@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private weak var popoverAnchor: NSView?
     /// NSApplication이 준비되기 전에 창을 만들지 않도록 applicationDidFinishLaunching에서 만든다.
     private var character: CharacterWindowController?
+    /// 12단계 프로젝트 맵 창. 재생 중이면 캐릭터 상태를 이 창이 정한다(updateCharacter 참고).
+    private var mapWindow: MapWindowController?
     /// 떠 있는 동안 아이콘 클릭으로 팝오버가 겹쳐 열리지 않게 한다.
     private var panelIsOpen = false
     private let store = ProjectStore()
@@ -86,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         setupQuitMenu()
         setupPopover()
         setupCharacter()
+        setupMapWindow()
         setupNotifier()
 
         let outcome = store.load()
@@ -155,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         }
         popoverModel.onRelocateProject = { [weak self] id in self?.relocateProject(id) }
         popoverModel.onEditorOpened = { [weak self] in self?.popover.performClose(nil) }
+        // 맵 창이 키 창이 되면 팝오버는 어차피 닫히지만, 먼저 닫아 맵 창이 팝오버 뒤에 깔리지 않게 한다.
+        popoverModel.onOpenMap = { [weak self] projectID, envID in
+            self?.popover.performClose(nil)
+            self?.mapWindow?.show(projectID: projectID, envID: envID)
+        }
         let hosting = NSHostingController(rootView: PopoverRootView(model: popoverModel))
         // 두 단의 높이는 화면 쪽에서 고정하므로 폼을 열거나 실패를 펼쳐도 커지지 않는다. 경고·안내 줄이 생길 때만 커진다.
         hosting.sizingOptions = [.preferredContentSize]
@@ -183,8 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                             historySaving: historyWritable && historySaveError == nil)
         // 이미 처리한 실행 ID는 Notifier가 걸러, 진행 갱신마다 불러도 실행당 한 번만 결정한다.
         notifier.process(registry: registry, snapshot: merged)
-        // 같은 상태면 캐릭터 컨트롤러가 페이지에 다시 넣지 않는다.
-        character?.apply(CharacterPresentation.state(registry: registry, snapshot: merged))
+        let live = CharacterPresentation.state(registry: registry, snapshot: merged)
+        updateCharacter(live: live)
+        mapWindow?.update(registry: registry, checks: checks, snapshot: merged, missingFolders: missingFolders,
+                          liveRunning: live.pose == .running, characterVisible: character?.isVisible ?? false)
         // 검사가 끝나야 환경 prefix를 알아 감시기 매칭 대상을 바꿀 수 있다.
         let targets = ExternalMatching.targets(registry: registry, checks: checks)
         if targets != lastTargets {
@@ -248,6 +258,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     // MARK: 캐릭터
 
+    /// 같은 상태면 캐릭터 컨트롤러가 페이지에 다시 넣지 않는다.
+    private func updateCharacter(live: CharacterState) {
+        let r = MapReplay.resolve(live: live, replay: mapWindow?.replayCharacterState)
+        // 실제 실행이 시작되면 재생을 멈춘다. 지금 도는 실행을 지난 실행의 재생이 가리면 안 된다.
+        if r.stopReplay { mapWindow?.stopReplay(note: MapReplay.stoppedByRunText) }
+        character?.apply(r.state)
+    }
+
+    private func setupMapWindow() {
+        let script = Bundle.main.url(forResource: ProjectScanner.scriptName, withExtension: "py")
+        let map = MapWindowController(scriptURL: script)
+        map.onReplayFrame = { [weak self] in
+            guard let self = self else { return }
+            let merged = self.runSnapshot.merged(external: self.externalSnapshot)
+            self.updateCharacter(live: CharacterPresentation.state(registry: self.registry, snapshot: merged))
+        }
+        mapWindow = map
+    }
+
     private func setupCharacter() {
         let controller = CharacterWindowController()
         controller.onClick = { [weak self] anchor, state in self?.characterClicked(anchor: anchor, state: state) }
@@ -256,6 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         popoverModel.onToggleCharacter = { [weak self] visible in
             self?.character?.isVisible = visible
             self?.popoverModel.setCharacterVisible(visible)
+            // 맵 창의 재생 도움말("캐릭터가 숨겨져 있어…")이 바로 바뀌게 상태를 다시 넘긴다.
+            self?.pushPopoverState()
         }
     }
 

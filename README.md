@@ -16,6 +16,7 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 - 결과와 실패 원인: 환경별 진행 바, 진행·통과율·소요 시간 링, 상태별 건수(통과·실패·오류·skip·xfail·xpass·미실행·미완료), 실패한 테스트의 파일·줄 번호·오류 메시지와 traceback을 보여 줍니다.
 - 실패 위치를 VS Code에서 열기: 실패한 테스트의 "파일:줄"을 누르면 VS Code가 그 파일 그 줄로 열립니다. 열 수 없으면 이유를 그 줄에 보여 줍니다.
 - 여러 가상환경 동시 실행과 비교: [모두 실행]으로 등록한 환경을 한꺼번에 돌립니다(앱 전체 최대 10개, 넘치면 차례를 기다립니다). "환경 비교"는 환경마다 결과가 다른 테스트를 먼저 보여 줍니다.
+- 프로젝트 맵: 팝오버의 [프로젝트 맵]을 누르면 프로젝트의 파일·클래스·함수 정의(코드를 실행하지 않고 읽은 것)와 마지막 실행의 테스트 결과를 두 열로 겹쳐 보여 줍니다. 가상환경·빌드 폴더는 건너뛰고, 구문 오류 파일은 부분 스캔 실패로 알립니다. [캐릭터로 재생]은 테스트를 실행된 순서대로 캐릭터가 하나씩 보여 줍니다. 실제 함수 호출 경로는 아닙니다(`examples/map_demo`).
 - 다른 터미널의 pytest 감지: 플러그인을 설치한 환경이면 터미널에서 돌린 pytest도 같은 환경 행에 "터미널"로 보입니다.
 - 캐릭터: 화면 구석의 여우가 실행 중에는 달리고, 모두 통과면 점프하고, 실패가 있으면 넘어집니다. 확인이 필요한 결과(중단·미완료 등)는 갸웃합니다. 캐릭터를 누르면 팝오버가 열립니다.
 - 완료 알림: 실행이 끝나면 알림 1건을 보냅니다. 여러 환경을 함께 돌렸으면 다 끝난 뒤 요약 1건입니다. 알림을 누르면 그 결과로 팝오버가 열립니다.
@@ -54,7 +55,7 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 3. 결과를 볼 프로젝트의 가상환경에 플러그인을 설치합니다. 환경을 등록하면 앱이 같은 명령을 [명령 복사]로 보여 줍니다.
 
 ```sh
-uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.2.0
+uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.0
 ```
 
 플러그인을 설치하면 그 환경의 모든 pytest 실행이 `~/Library/Application Support/pytest-menu-helper/events/`에 기록됩니다. 환경변수 `PYTEST_MENU_DISABLE=1`을 주면 기록하지 않습니다.
@@ -131,10 +132,10 @@ mkdir -p .menu-events
 
 ## 폴더 구성
 
-- `src/pytest_menu_helper/`: pytest 플러그인과 집계기(Python)
+- `src/pytest_menu_helper/`: pytest 플러그인, 집계기, 프로젝트 맵 스캐너(Python)
 - `app/`: macOS 메뉴 막대 앱(Swift, AppKit·SwiftUI, SwiftPM). `build.sh`와 `test.sh`가 있습니다.
 - `assets/`: 여우 캐릭터 SVG와 메뉴 아이콘
-- `examples/`: 시연용 샘플 프로젝트(`slow_demo`, `fastapi_demo`, `multi_env_demo`)
+- `examples/`: 시연용 샘플 프로젝트(`slow_demo`, `fastapi_demo`, `multi_env_demo`, `history_demo`, `map_demo`)
 - `tests/`: 플러그인과 집계기의 Python 테스트
 - `docs/`: 아래 문서와 스크린샷
 
@@ -148,6 +149,8 @@ mkdir -p .menu-events
 | [데모 대본](docs/DEMO.md) | 약 4분 시연 순서 |
 | [알림·견고성 설계](docs/STEP8_DESIGN.md) | 알림과 오류 처리의 결정 |
 | [여러 환경 동시 실행 설계](docs/STEP9_DESIGN.md) | 동시 실행과 비교의 결정과 위험 |
+| [실행 이력 설계](docs/STEP11_DESIGN.md) | 새 실패·회복 비교 규칙과 저장 형식 |
+| [프로젝트 맵 설계](docs/STEP12_DESIGN.md) | 스캔 형식, 결과 맞추기, 캐릭터 재생 |
 | [알림용 앱 번들](docs/NOTIFICATION_BUNDLE.md) | 알림이 표시되는 빌드·실행 조건 |
 | [구현 가능성 검토](docs/FEASIBILITY.md) | 실험 근거와 아직 검증하지 않은 범위 |
 | [multi_env_demo](examples/multi_env_demo/README.md) | 환경별로 결과가 갈리는 샘플과 공유 자원 충돌 예 |

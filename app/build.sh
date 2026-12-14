@@ -23,6 +23,9 @@ cp "$REPO/assets/mascot-fox-menubar@2x.png" "$APP/Contents/Resources/"
 for name in mascot-fox mascot-fox-animated mascot-fox-success mascot-fox-error mascot-fox-attention; do
   cp "$REPO/assets/$name.svg" "$APP/Contents/Resources/"
 done
+# 12단계 맵 스캐너. 원본은 Python 패키지의 파일 하나이고 앱은 번들 복사본을 쓴다(Release 앱에는 저장소가 없다).
+# 없으면 cp가 실패해 빌드가 멈춘다(set -e). 빠진 채로 만들면 맵 창이 "스캐너 파일이 앱에 없습니다"만 보인다.
+cp "$REPO/src/pytest_menu_helper/scan.py" "$APP/Contents/Resources/pmh_scan.py"
 codesign --force --sign - "$APP"
 echo "built: $APP"
 codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature|flags" || true
