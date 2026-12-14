@@ -68,13 +68,16 @@ final class PopoverViewModel: ObservableObject {
     private var checks: [String: EnvCheck] = [:]
     private var snapshot = RunSnapshot()
     private var missingFolders: Set<UUID> = []
+    private var history = RunHistory()
+    private var historySaving = true
+    private let historyCache = HistorySectionCache()
     /// 규칙은 SelectionMemory(PMHCore)에 있다.
     private var selection = SelectionMemory()
     /// removal은 이 값으로 매번 다시 만든다.
     private var removalTarget: RemovalTarget?
 
     func update(registry: Registry, checks: [String: EnvCheck], snapshot: RunSnapshot, notices: [String],
-                missingFolders: Set<UUID> = []) {
+                missingFolders: Set<UUID> = [], history: RunHistory = RunHistory(), historySaving: Bool = true) {
         // 새 결과가 정해지면 지난 결과 기준의 열기 안내를 지운다. 그 뒤 파일이 복구됐거나 위치가 바뀌었을 수 있다.
         if snapshot.finishedAt != self.snapshot.finishedAt || snapshot.runIDs != self.snapshot.runIDs {
             if !openFeedback.isEmpty { openFeedback = [:] }
@@ -82,6 +85,8 @@ final class PopoverViewModel: ObservableObject {
         }
         self.registry = registry; self.checks = checks; self.snapshot = snapshot
         self.missingFolders = missingFolders
+        self.history = history
+        self.historySaving = historySaving
         if notices != self.notices { self.notices = notices }
         recompute()
     }
@@ -243,7 +248,8 @@ final class PopoverViewModel: ObservableObject {
     private func recompute() {
         let next = ResultPresentation.build(registry: registry, checks: checks, snapshot: snapshot,
                                             preferredProjectID: selection.projectID, preferredEnvID: selection.envID,
-                                            missingFolders: missingFolders)
+                                            missingFolders: missingFolders, history: history,
+                                            historySaving: historySaving, historyCache: historyCache)
         // 보이는 선택을 바로 고정한다. 기본값이 실행 상태를 따라가므로, 고정하지 않으면 실행이 끝날 때 선택이 튄다.
         selection.pin(to: next)
         if next != state { state = next }

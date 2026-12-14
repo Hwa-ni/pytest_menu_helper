@@ -58,6 +58,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private var loggedRowText: [String: String] = [:]
     /// 알림 클릭 응답을 놓치지 않게 앱 객체를 만들 때 함께 만든다(Notifier.init 참고).
     private let notifier = Notifier()
+    /// resolvedPaths를 쓰므로 lazy다. 파일 위치는 config.json의 events_dir와 상관없다.
+    private lazy var historyStore = HistoryStore(fileURL: resolvedPaths.paths.historyFile)
+    private var history = RunHistory()
+    private var historyWarning: String?
+    /// false면 저장하지 않는다(읽지 못했거나 더 새로운 버전이라 원본을 덮어쓰면 안 될 때).
+    private var historyWritable = true
+    /// 다음 저장이 성공하면 지운다.
+    private var historySaveError: String?
+    private static let historyLog = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "history")
     private var missingFolders: Set<UUID> = []
     /// 팝오버를 새로 열면 지운다.
     private var relocateError: String?
@@ -82,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let outcome = store.load()
         registry = outcome.registry
         loadWarning = outcome.warning
+        let historyOutcome = historyStore.load()
+        history = historyOutcome.history
+        historyWarning = historyOutcome.warning
+        historyWritable = historyOutcome.writable
         refreshProjectFolders()
         for project in registry.projects { for env in project.environments { recheck(env) } }
         pushPopoverState()
@@ -155,9 +168,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 등록·검사·실행 상태가 바뀌는 모든 곳에서 부른다(메인 스레드).
     private func pushPopoverState() {
         let merged = runSnapshot.merged(external: externalSnapshot)
+        // 화면·알림보다 먼저 기록해야 방금 끝난 실행의 비교가 같은 갱신에 보인다.
+        // 기록하는 곳은 여기 하나다. 중복은 이력 안의 run_id로 막아 재시작 뒤에도 유지된다.
+        let recorded = history.recording(registry: registry, snapshot: merged)
+        if !recorded.added.isEmpty {
+            history = recorded.history
+            saveHistory()
+            logHistory(recorded.added)
+        }
         popoverModel.update(registry: registry, checks: checks, snapshot: merged,
-                            notices: [loadWarning, saveError, resolvedPaths.warning, relocateError].compactMap { $0 },
-                            missingFolders: missingFolders)
+                            notices: [loadWarning, historyWarning, saveError, historySaveError, resolvedPaths.warning,
+                                      relocateError].compactMap { $0 },
+                            missingFolders: missingFolders, history: history,
+                            historySaving: historyWritable && historySaveError == nil)
         // 이미 처리한 실행 ID는 Notifier가 걸러, 진행 갱신마다 불러도 실행당 한 번만 결정한다.
         notifier.process(registry: registry, snapshot: merged)
         // 같은 상태면 캐릭터 컨트롤러가 페이지에 다시 넣지 않는다.
@@ -597,6 +620,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 self.registry.projects.first { $0.id == id }?.environments.forEach(self.recheck)
             }
             self.pushPopoverState()
+        }
+    }
+
+    /// 읽지 못한 원본이나 더 새로운 버전은 덮어쓰지 않는다. 실패하면 메모리 값을 두고 다음 기록 때 다시 시도한다.
+    private func saveHistory() {
+        guard historyWritable else { return }
+        do {
+            try historyStore.save(history)
+            historySaveError = nil
+        } catch {
+            historySaveError = "실행 이력을 저장하지 못했습니다: \(error.localizedDescription)"
+        }
+    }
+
+    /// 화면 자동화가 없어 이력은 로그(category history)로 확인한다.
+    private func logHistory(_ added: [RunRecord]) {
+        for record in added {
+            let section = HistoryPresentation.section(history: history, projectID: record.projectID, envID: record.envID)
+            AppDelegate.historyLog.notice("[이력] run=\(record.runID, privacy: .public) env=\(record.envID, privacy: .public) 결과=\(record.statusText, privacy: .public) 비교=\(section.scopeText ?? "-", privacy: .public) 새 실패=\(section.newFailureCount) 회복=\(section.recoveredCount)")
         }
     }
 

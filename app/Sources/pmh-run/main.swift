@@ -5,6 +5,8 @@
 //   pmh-run --env <이름>=<python 경로> [--env ...] <프로젝트 폴더>
 //           [--data-dir <폴더>] [--stop-after <초> [--stop-env <이름>]] [--max <동시 실행 수>]
 // 출력의 [화면]·[비교]·[캐릭터]·[알림]·[확인 필요] 줄은 앱 화면과 같은 함수로 만든 값이다. 화면 없이 결과가 어떻게 보일지 확인한다.
+// --data-dir를 줄 때만 실행 이력(history.json)을 불러와 기록하고 [이력 …] 줄을 찍는다(11단계). 한 data-dir에는 한 프로젝트만 쓴다.
+// 기본 폴더를 쓸 때 기록하지 않는 이유: 실행 중인 앱이 메모리 값으로 같은 파일을 덮어쓴다.
 // 사용법 2는 총 시간과 환경별 소요 시간의 합도 적는다. 합보다 총 시간이 짧으면 동시에 돌았다는 뜻이다.
 // 종료 코드: 0 결과를 받음, 2 인수 오류, 3 시작 거절/시간 초과.
 import Foundation
@@ -32,6 +34,31 @@ func takeAll(_ name: String) -> [String] {
     var values: [String] = []
     while let v = take(name) { values.append(v) }
     return values
+}
+
+/// --data-dir가 있을 때만 기록한다. 화면과 같은 HistoryPresentation 값을 줄로 찍는다.
+func recordHistory(registry: Registry, snapshot: RunSnapshot, envIDs: [String], tagSuffix: (String) -> String) {
+    guard dataDir != nil else { return }
+    let store = HistoryStore(fileURL: paths.historyFile)
+    let loaded = store.load()
+    if let warning = loaded.warning { print("[이력 경고] \(warning)") }
+    let recorded = loaded.history.recording(registry: registry, snapshot: snapshot)
+    if !recorded.added.isEmpty && loaded.writable {
+        do { try store.save(recorded.history) } catch { print("[이력 경고] 저장 실패: \(error.localizedDescription)") }
+    }
+    for envID in envIDs {
+        let s = tagSuffix(envID)
+        let section = HistoryPresentation.section(history: recorded.history, projectID: historyProjectID, envID: envID)
+        if let empty = section.emptyText { print("[이력 기준\(s)] \(empty)"); continue }
+        print("[이력 기록\(s)] 새로 \(recorded.added.filter { $0.envID == envID }.count)건 · 전체 \(recorded.history.records(projectID: historyProjectID, envID: envID).count)건")
+        if let text = section.latestText { print("[이력 마지막\(s)] \(text)") }
+        if let text = section.scopeText { print("[이력 기준\(s)] \(text)") }
+        for name in section.newFailures { print("[이력 새 실패\(s)] \(name)") }
+        for name in section.recovered { print("[이력 회복\(s)] \(name)") }
+        if let text = section.summaryText { print("[이력 요약\(s)] \(text)") }
+        for note in section.notes { print("[이력 안내\(s)] \(note)") }
+        for row in section.recent { print("[이력 최근\(s)] \(row.text)") }
+    }
 }
 
 func fail(_ message: String) -> Never {
@@ -69,6 +96,9 @@ if let s = stopEnv, !targets.contains(where: { $0.envID == s }) { fail("--stop-e
 if stopEnv != nil && stopAfter == nil { fail("--stop-env는 --stop-after와 함께 줘야 합니다.") }
 if multi && (maxRuns ?? 1) < 1 { fail("--max는 1 이상이어야 합니다.") }
 let projectPath = (args[multi ? 0 : 1] as NSString).expandingTildeInPath
+
+/// 이력의 프로젝트 id. 등록 정보 없이 돌리므로 고정 값이고, 그래서 data-dir 하나에는 프로젝트 하나만 쓴다.
+let historyProjectID = UUID(uuidString: "00000000-0000-0000-0000-00000000A11E")!
 
 let paths = dataDir.map { AppPaths(base: URL(fileURLWithPath: $0)) } ?? AppPaths.default
 let done = DispatchSemaphore(value: 0)
@@ -152,6 +182,8 @@ if multi {
         PMHEnvironment(id: $0.envID, name: $0.envID, pythonPath: $0.pythonPath)
     })
     let registry = Registry(projects: [project])
+    recordHistory(registry: Registry(projects: [Project(id: historyProjectID, path: projectPath, environments: project.environments)]),
+                  snapshot: snap, envIDs: targets.map(\.envID)) { " \($0)" }
     if let cmp = EnvComparison.build(project: project, checks: [:], snapshot: snap, selectedEnvID: targets.first?.envID) {
         print("[비교] 열 \(cmp.columns.map(\.name).joined(separator: ", ")) · \(cmp.relationText ?? "-")")
         if let warning = cmp.warning { print("[비교 경고] \(warning)") }
@@ -177,6 +209,9 @@ if multi {
 }
 
 let outcome = snap.results[singleEnvID]
+recordHistory(registry: Registry(projects: [Project(id: historyProjectID, path: projectPath,
+                                                    environments: [PMHEnvironment(id: singleEnvID, name: singleEnvID, pythonPath: args[0])])]),
+              snapshot: snap, envIDs: [singleEnvID]) { _ in "" }
 print("[결과] \(outcome?.title ?? "없음")")
 if let detail = outcome?.detail { print("[상세] \(detail)") }
 let screen = ResultPresentation.detail(envID: singleEnvID, active: nil, outcome: outcome,
