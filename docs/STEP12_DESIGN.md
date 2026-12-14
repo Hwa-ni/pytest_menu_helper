@@ -922,7 +922,7 @@ def unfinished(:
 
 | 순서 | 작업 | 맡는 사람·파일 | 앞선 결과가 필요한가 | 시간 |
 |---|---|---|---|---|
-| PY1 | 샘플 `examples/map_demo/**`(8.1) | Python. examples/map_demo/** | 없음 | 0.5시간 |
+| PY1 | 샘플 `examples/map_demo/**`(8.1) | Python. `examples/map_demo/**` | 없음 | 0.5시간 |
 | PY2 | `scan.py`와 `tests/test_scan.py`(S-1~S-18) | Python. src/pytest_menu_helper/scan.py, tests/test_scan.py | S-18만 PY1 | 3.5시간 |
 | SW1 | `ProjectScan.swift`, W-1~W-5 | Swift. PMHCore/ProjectScan.swift, Tests/ProjectMapTests.swift | 없음(2.3 형식만) | 1시간 |
 | SW2 | `ProjectMap.swift`(맞추기·화면 값), M·P 테스트 | Swift. PMHCore/ProjectMap.swift, Tests/ProjectMapTests.swift | SW1 | 3시간 |
