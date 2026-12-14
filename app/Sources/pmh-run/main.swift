@@ -1,12 +1,14 @@
 // 앱의 실행 로직(RunController)을 화면 없이 돌려 보는 개발용 명령줄 도구.
 // 사용법 1(환경 하나):
-//   pmh-run <python 경로> <프로젝트 폴더> [--data-dir <폴더>] [--stop-after <초>]
+//   pmh-run <python 경로> <프로젝트 폴더> [--data-dir <폴더>] [--stop-after <초>] [--map <scan.py 경로>]
 // 사용법 2(여러 환경 동시 실행, [모두 실행]과 같은 startAll):
 //   pmh-run --env <이름>=<python 경로> [--env ...] <프로젝트 폴더>
 //           [--data-dir <폴더>] [--stop-after <초> [--stop-env <이름>]] [--max <동시 실행 수>]
 // 출력의 [화면]·[비교]·[캐릭터]·[알림]·[확인 필요] 줄은 앱 화면과 같은 함수로 만든 값이다. 화면 없이 결과가 어떻게 보일지 확인한다.
 // --data-dir를 줄 때만 실행 이력(history.json)을 불러와 기록하고 [이력 …] 줄을 찍는다(11단계). 한 data-dir에는 한 프로젝트만 쓴다.
 // 기본 폴더를 쓸 때 기록하지 않는 이유: 실행 중인 앱이 메모리 값으로 같은 파일을 덮어쓴다.
+// --map을 주면(사용법 1만) 결과를 찍은 뒤 같은 python으로 프로젝트를 스캔하고, 맵 창과 같은 MapPresentation·MapReplay 값을
+// [맵 …] 줄로 찍는다(12단계). 이 줄도 실제 함수 호출 경로가 아니라 실행 순서와 판정이다.
 // 사용법 2는 총 시간과 환경별 소요 시간의 합도 적는다. 합보다 총 시간이 짧으면 동시에 돌았다는 뜻이다.
 // 종료 코드: 0 결과를 받음, 2 인수 오류, 3 시작 거절/시간 초과.
 import Foundation
@@ -67,7 +69,7 @@ func fail(_ message: String) -> Never {
 }
 
 let usage = """
-사용법: pmh-run <python> <프로젝트 폴더> [--data-dir DIR] [--stop-after SEC]
+사용법: pmh-run <python> <프로젝트 폴더> [--data-dir DIR] [--stop-after SEC] [--map SCAN_PY]
        pmh-run --env 이름=python [--env 이름=python ...] <프로젝트 폴더> [--data-dir DIR] [--stop-after SEC [--stop-env 이름]] [--max N]
 """
 /// 사용법 1의 환경 id. 등록 정보 없이 돌리므로 이 이름 하나로 실행·결과를 찾는다.
@@ -78,6 +80,8 @@ let stopAfter = take("--stop-after").flatMap(Double.init)
 let stopEnv = take("--stop-env")
 let maxRuns = take("--max").flatMap(Int.init)
 let envSpecs = takeAll("--env")
+// 스캐너는 작업 폴더 "/"에서 돌므로 상대 경로를 여기서 절대 경로로 바꾼다.
+let mapScript = take("--map").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path }
 
 // = 뒤의 ~는 셸이 펼치지 않아 여기서 펼친다. 빠뜨리면 "~/.venvs/..."를 그대로 실행하려다 실패한다.
 var targets: [RunTarget] = []
@@ -92,6 +96,7 @@ for spec in envSpecs {
 let multi = !targets.isEmpty
 guard args.count == (multi ? 1 : 2) else { fail(usage) }
 if stopEnv != nil && !multi { fail("--stop-env는 --env와 함께만 씁니다.\n" + usage) }
+if mapScript != nil && multi { fail("--map은 환경 하나(사용법 1)에서만 씁니다.\n" + usage) }
 if let s = stopEnv, !targets.contains(where: { $0.envID == s }) { fail("--stop-env \(s)는 --env에 없는 이름입니다.") }
 if stopEnv != nil && stopAfter == nil { fail("--stop-env는 --stop-after와 함께 줘야 합니다.") }
 if multi && (maxRuns ?? 1) < 1 { fail("--max는 1 이상이어야 합니다.") }
@@ -235,3 +240,61 @@ if let runID = snap.runIDs[singleEnvID] {
     print("[파일] events=\(paths.eventsFile(runID: runID).path)")
     print("[파일] log=\(paths.logFile(runID: runID).path)")
 }
+
+/// 맵 창과 같은 함수로 만든 값을 줄로 찍는다. 화면 없이 "샘플이 맵에 나타나고 재생이 결과와 같은지"를 확인한다.
+func printMap(script: String, python: String, outcome: RunOutcome?) {
+    let started = Date()
+    let root = URL(fileURLWithPath: projectPath).standardizedFileURL.path
+    let scanOutcome = ProjectScanner.run(runner: SystemProcessRunner(), pythonPath: python, scriptPath: script, root: root)
+    let scanSeconds = Date().timeIntervalSince(started)
+    print("[맵 안내] \(MapPresentation.bannerText)")
+    let state: MapScanState
+    switch scanOutcome {
+    case .scanned(let scan):
+        state = .scanned(scan, at: Date(), envName: singleEnvID)
+        print("[맵 스캔] \(MapPresentation.scanCountsText(scan)) · Python \(scan.pythonVersion) · 시간 \(String(format: "%.2f", scanSeconds))초")
+    case .failed(let message):
+        state = .failed(message: message, at: Date())
+        print("[맵 스캔 실패] \(message)")
+    }
+    let input = MapInput(projectName: (projectPath as NSString).lastPathComponent, projectPath: projectPath,
+                         scanState: state, envID: singleEnvID, envName: singleEnvID, outcome: outcome,
+                         runID: snap.runIDs[singleEnvID], source: snap.sources[singleEnvID],
+                         finishedAt: snap.finishedAt[singleEnvID])
+    let model = MapPresentation.build(input)
+    for line in model.partialFailures { print("[맵 부분 실패] \(line)") }
+    for line in model.unreadFiles { print("[맵 읽지 않음] \(line)") }
+    if let text = model.truncatedText { print("[맵 잘림] \(text)") }
+    if let text = model.excludedText { print("[맵 제외] \(text)") }
+    print("[맵 결과] \(MapPresentation.observedColumnTitle): \(model.resultText ?? model.resultEmptyText ?? "-")")
+    for row in model.rows {
+        if !row.observed.isEmpty { print("[맵 노드] \(row.id) ← \(row.observed.map(\.text).joined(separator: " · "))") }
+        if let note = row.observedNote { print("[맵 수집 안 됨] \(row.id) · \(note)") }
+    }
+    if let match = model.match {
+        let byLocation = match.methods.values.filter { $0 == .location }.count
+        print("[맵 맞춤] 위치 \(byLocation) · 이름 \(match.methods.count - byLocation) · 없음 \(match.unmatched.count)")
+    }
+    for line in model.unmatched { print("[맵 없음] \(line)") }
+    for note in model.notes { print("[맵 안내] \(note)") }
+    guard model.replay.enabled, let match = model.match, let outcome = outcome,
+          let plan = MapReplay.plan(runID: snap.runIDs[singleEnvID] ?? "-", envID: singleEnvID, envName: singleEnvID,
+                                    outcome: outcome, source: snap.sources[singleEnvID], match: match) else {
+        print("[맵 재생 불가] \(model.replay.help)")
+        return
+    }
+    print("[맵 재생 안내] \(model.replay.help) · 테스트당 \(String(format: "%.2f", plan.stepDuration))초 · 총 \(String(format: "%.1f", plan.totalDuration))초")
+    for step in plan.steps {
+        let node = step.nodeID.map { " · 노드 \($0)" } ?? MapPresentation.unmatchedSuffix
+        print("[맵 재생] \(step.index + 1)/\(plan.steps.count) \(step.nodeid) · \(step.cell.label)\(node) · 포즈 \(step.pose.rawValue)")
+    }
+    if let first = MapReplay.characterState(plan: plan, frame: .showing(0)) {
+        print("[맵 캐릭터] label=\(first.label) key=\(first.key) help=\(first.help)")
+    }
+    if let end = MapReplay.characterState(plan: plan, frame: .ending) {
+        print("[맵 재생 끝] \(ResultPresentation.resultStatusText(outcome, source: snap.sources[singleEnvID])) · 포즈 \(end.pose.rawValue)")
+        for line in end.help.split(separator: "\n").dropFirst() { print("[맵 재생 끝 안내] \(line)") }
+    }
+}
+
+if let script = mapScript { printMap(script: script, python: args[0], outcome: outcome) }
