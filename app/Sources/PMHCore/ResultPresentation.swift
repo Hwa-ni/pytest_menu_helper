@@ -176,6 +176,8 @@ public struct PopoverState: Equatable {
     public var projectRunAction: ProjectRunAction? = nil
     /// 결과가 있는 환경이 2개 미만이면 nil(절을 숨긴다).
     public var comparison: EnvComparisonModel? = nil
+    /// 선택한 환경의 실행 이력. build가 환경을 고르면 기록이 없어도 값이 있다(빈 안내를 보인다).
+    public var history: HistorySectionModel? = nil
 
     public static let empty = PopoverState(projects: [], selectedProjectID: nil, rows: [], selectedEnvID: nil,
                                            detail: nil, emptyMessage: nil)
@@ -572,7 +574,7 @@ public enum ResultPresentation {
                 if let d = outcome.detail { model.notes.append(d) }
             }
         } else {
-            model.notes.append("▶를 눌러 실행하세요. 결과는 앱을 다시 시작하면 사라집니다.")
+            model.notes.append("▶를 눌러 실행하세요. 상세 결과는 앱을 다시 시작하면 사라지고, 실행 이력은 아래에 남습니다.")
         }
         if let reason = blockedReason { model.notes.append("실행 불가: \(reason)") }
         if let note = terminalNote { model.notes.append(note) }
@@ -618,7 +620,8 @@ public enum ResultPresentation {
     /// 지난 선택을 남길지와 실행 중인 환경이 이기는지는 SelectionMemory가 정한다.
     public static func build(registry: Registry, checks: [String: EnvCheck], snapshot: RunSnapshot,
                              preferredProjectID: UUID?, preferredEnvID: String?,
-                             missingFolders: Set<UUID> = []) -> PopoverState {
+                             missingFolders: Set<UUID> = [], history: RunHistory = RunHistory(),
+                             historySaving: Bool = true, historyCache: HistorySectionCache? = nil) -> PopoverState {
         let options = registry.projects.map { ProjectOption(id: $0.id, name: $0.name) }
         var state = PopoverState(projects: options, selectedProjectID: nil, rows: [], selectedEnvID: nil,
                                  detail: nil, emptyMessage: nil)
@@ -664,6 +667,8 @@ public enum ResultPresentation {
                               finishedAt: snapshot.finishedAt[env.id])
         state.detail?.info = ManagementPresentation.environmentInfo(env: env, check: checks[env.id])
         state.comparison = EnvComparison.build(project: project, checks: checks, snapshot: snapshot, selectedEnvID: env.id)
+        state.history = historyCache?.section(history: history, projectID: project.id, envID: env.id, saving: historySaving)
+            ?? HistoryPresentation.section(history: history, projectID: project.id, envID: env.id, saving: historySaving)
         return state
     }
 }

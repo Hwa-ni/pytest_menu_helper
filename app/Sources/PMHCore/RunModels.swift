@@ -116,6 +116,38 @@ public struct CollectionErrorRecord: Equatable, Decodable {
     public init(nodeid: String?, failure: FailureInfo?) { self.nodeid = nodeid; self.failure = failure }
 }
 
+/// 집계기 JSON의 `env`. 어느 필드든 null일 수 있다. 실행 이력이 "같은 환경인가"를 판단하는 데 쓴다.
+public struct RunEnvironmentInfo: Codable, Equatable {
+    public var id: String?
+    public var prefix: String?
+    public var pythonVersion: String?
+    public var pytestVersion: String?
+    public var pluginVersion: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, prefix
+        case pythonVersion = "python_version"
+        case pytestVersion = "pytest_version"
+        case pluginVersion = "plugin_version"
+    }
+
+    public init(id: String? = nil, prefix: String? = nil, pythonVersion: String? = nil,
+                pytestVersion: String? = nil, pluginVersion: String? = nil) {
+        self.id = id; self.prefix = prefix; self.pythonVersion = pythonVersion
+        self.pytestVersion = pytestVersion; self.pluginVersion = pluginVersion
+    }
+
+    /// 필드 하나의 모양이 틀려도 나머지는 살린다. try?를 빼면 필드 하나 때문에 env 전체가 사라져 "환경 모름"이 된다.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? nil
+        prefix = (try? c.decodeIfPresent(String.self, forKey: .prefix)) ?? nil
+        pythonVersion = (try? c.decodeIfPresent(String.self, forKey: .pythonVersion)) ?? nil
+        pytestVersion = (try? c.decodeIfPresent(String.self, forKey: .pytestVersion)) ?? nil
+        pluginVersion = (try? c.decodeIfPresent(String.self, forKey: .pluginVersion)) ?? nil
+    }
+}
+
 /// Swift는 집계기 값을 옮겨 담기만 한다.
 public struct RunSummary: Equatable, Decodable {
     public var state: String
@@ -133,9 +165,11 @@ public struct RunSummary: Equatable, Decodable {
     /// 명령줄에 준 인수만 들어 있고 설정 파일 addopts는 빠진다.
     /// nil은 "알 수 없음", []는 "인수 없이 실행함"이다. 둘을 섞으면 환경 비교가 실행 조건을 잘못 같거나 다르다고 본다.
     public var args: [String]?
+    /// 실행 이력의 환경 지문 재료. 참고 정보라 없거나 모양이 틀리면 nil이다.
+    public var env: RunEnvironmentInfo?
 
     enum CodingKeys: String, CodingKey {
-        case state, verdict, counts, tests, args
+        case state, verdict, counts, tests, args, env
         case exitCode = "exit_code"
         case runID = "run_id"
         case projectRoot = "project_root"
@@ -145,10 +179,11 @@ public struct RunSummary: Equatable, Decodable {
 
     public init(state: String, verdict: String?, exitCode: Int?, counts: [String: Int], runID: String? = nil,
                 projectRoot: String? = nil, tests: [TestResult] = [], notRun: [String] = [],
-                collectionErrors: [CollectionErrorRecord] = [], args: [String]? = nil) {
+                collectionErrors: [CollectionErrorRecord] = [], args: [String]? = nil,
+                env: RunEnvironmentInfo? = nil) {
         self.state = state; self.verdict = verdict; self.exitCode = exitCode; self.counts = counts; self.runID = runID
         self.projectRoot = projectRoot; self.tests = tests; self.notRun = notRun; self.collectionErrors = collectionErrors
-        self.args = args
+        self.args = args; self.env = env
     }
 
     /// 목록 필드가 없는 옛 형식도 읽는다. state·counts가 없으면 판정할 수 없어 디코드 실패(집계 오류)로 둔다.
@@ -165,6 +200,8 @@ public struct RunSummary: Equatable, Decodable {
         collectionErrors = try c.decodeIfPresent([CollectionErrorRecord].self, forKey: .collectionErrors) ?? []
         // args는 판정에 쓰지 않는 참고 정보라 모양이 틀려도 nil로 둔다. try?를 빼면 args 하나 때문에 결과 전체가 깨진다.
         args = (try? c.decodeIfPresent([String].self, forKey: .args)) ?? nil
+        // env도 참고 정보라 args와 같은 이유로 try?를 쓴다.
+        env = (try? c.decodeIfPresent(RunEnvironmentInfo.self, forKey: .env)) ?? nil
     }
 
     public var title: String {

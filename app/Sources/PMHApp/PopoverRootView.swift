@@ -176,6 +176,11 @@ struct PopoverRootView: View {
                         if let detail = state.detail {
                             DetailView(detail: detail, model: model)
                         }
+                        // 같은 환경의 시간 변화라 환경 간 비교보다 위, 상세 바로 아래에 둔다.
+                        if let history = state.history {
+                            Divider()
+                            HistoryView(section: history)
+                        }
                         // 결과가 있는 환경이 2개 이상일 때만 값이 있다.
                         if let comparison = state.comparison {
                             Divider()

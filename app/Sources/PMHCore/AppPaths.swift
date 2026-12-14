@@ -10,6 +10,8 @@ public struct AppPaths: Equatable {
     public var eventsDirOverride: URL?
     public var eventsDir: URL { eventsDirOverride ?? base.appendingPathComponent("events", isDirectory: true) }
     public var logsDir: URL { base.appendingPathComponent("logs", isDirectory: true) }
+    /// config.json의 events_dir와 상관없이 base 아래에 둔다. projects.json과 같은 방식이다.
+    public var historyFile: URL { base.appendingPathComponent("history.json") }
 
     public init(base: URL, eventsDirOverride: URL? = nil) {
         self.base = base

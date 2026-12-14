@@ -8,3 +8,6 @@ dist/
 .DS_Store
 .menu-events/
 .build/
+
+# 11단계 데모의 상태 파일
+examples/history_demo/.demo_state
