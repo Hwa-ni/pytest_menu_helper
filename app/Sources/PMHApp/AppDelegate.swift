@@ -11,25 +11,16 @@ import os
 import PMHCore
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     /// 열 때만 statusItem에 잠깐 건다(showQuitMenu 참고).
     private let quitMenu = NSMenu()
-    /// 바깥을 누르면 닫힌다(.transient).
-    private let popover = NSPopover()
     private let popoverModel = PopoverViewModel()
-    /// 아이콘을 눌러 닫을 때 바로 다시 열리는 것을 막는 데 쓴다(togglePopover 참고).
-    private var popoverClosedAt: Date?
-    private var resignKeyObserver: NSObjectProtocol?
-    private let dismissWatcher = PopoverDismissWatcher()
-    /// 메뉴 막대 아이콘 또는 캐릭터. 선택 창 뒤에 다시 열 때 같은 자리에 연다.
-    private weak var popoverAnchor: NSView?
+    private lazy var presenter = PopoverPresenter(model: popoverModel)
     /// NSApplication이 준비되기 전에 창을 만들지 않도록 applicationDidFinishLaunching에서 만든다.
     private var character: CharacterWindowController?
     /// 12단계 프로젝트 맵 창. 재생 중이면 캐릭터 상태를 이 창이 정한다(updateCharacter 참고).
     private var mapWindow: MapWindowController?
-    /// 떠 있는 동안 아이콘 클릭으로 팝오버가 겹쳐 열리지 않게 한다.
-    private var panelIsOpen = false
     private let store = ProjectStore()
     private var registry = Registry()
     private var loadWarning: String?
@@ -151,19 +142,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             NSPasteboard.general.setString(command, forType: .string)
         }
         popoverModel.onRelocateProject = { [weak self] id in self?.relocateProject(id) }
-        popoverModel.onEditorOpened = { [weak self] in self?.popover.performClose(nil) }
+        popoverModel.onEditorOpened = { [weak self] in self?.presenter.performClose() }
         // 맵 창이 키 창이 되면 팝오버는 어차피 닫히지만, 먼저 닫아 맵 창이 팝오버 뒤에 깔리지 않게 한다.
         popoverModel.onOpenMap = { [weak self] projectID, envID in
-            self?.popover.performClose(nil)
+            self?.presenter.performClose()
             self?.mapWindow?.show(projectID: projectID, envID: envID)
         }
         let hosting = NSHostingController(rootView: PopoverRootView(model: popoverModel))
         // 두 단의 높이는 화면 쪽에서 고정하므로 폼을 열거나 실패를 펼쳐도 커지지 않는다. 경고·안내 줄이 생길 때만 커진다.
         hosting.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = hosting
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
+        presenter.statusButton = { [weak self] in self?.statusItem.button }
+        presenter.onFreshOpen = { [weak self] in self?.relocateError = nil }
+        presenter.willShow = { [weak self] in
+            guard let self = self else { return }
+            // 폴더 이름 변경과 알림 권한 변경은 알려 주는 시스템 신호를 받지 않으므로, 열 때마다 다시 본다.
+            self.refreshProjectFolders()
+            self.notifier.refreshAuthorization()
+            self.pushPopoverState()
+        }
+        presenter.install(content: hosting)
         pushPopoverState()
     }
 
@@ -236,14 +233,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 캐릭터가 보이면 캐릭터 옆에, 숨겼으면 아이콘 아래에 연다(전체화면 앱에서는 메뉴 막대가 숨는다).
     /// 선택 창이 떠 있으면 열지 않는다. 창이 끝나면 runPanelOutsidePopover가 다시 연다.
     private func openPopover(focusing envID: String, showComparison: Bool = false) {
-        if panelIsOpen { return }
+        if presenter.panelIsOpen { return }
         // performClose는 애니메이션 동안 isShown이 true라 다시 열지 못해, 바로 닫고 다시 연다.
-        if popover.isShown { popover.close() }
-        beginFreshOpen()
+        presenter.closeNow()
+        presenter.beginFreshOpen()
         popoverModel.focusEnvironment(envID)
         if showComparison { popoverModel.requestComparisonScroll() }
         let anchor = character?.isVisible == true ? character?.anchorView : nil
-        showPopover(fresh: false, anchor: anchor)
+        presenter.show(fresh: false, anchor: anchor)
     }
 
     // MARK: 캐릭터
@@ -283,11 +280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 아이콘 쪽에 열려 있던 팝오버는 캐릭터를 누르는 순간(.transient) 닫힌다. 이때 0.3초 다시 열기 막기를 쓰면
     /// "열린 채 캐릭터를 눌렀더니 닫히기만 했다"가 된다.
     private func characterClicked(anchor: NSView, state: CharacterState) {
-        if panelIsOpen { return }
-        guard closeBeforeShow(anchoredHere: popoverAnchor === anchor) else { return }
-        beginFreshOpen()
+        if presenter.panelIsOpen { return }
+        guard presenter.closeBeforeShow(anchoredHere: presenter.anchor === anchor) else { return }
+        presenter.beginFreshOpen()
         popoverModel.focusEnvironment(state.envID)
-        showPopover(fresh: false, anchor: anchor)
+        presenter.show(fresh: false, anchor: anchor)
     }
 
     @objc private func statusItemClicked(_ sender: Any?) {
@@ -302,97 +299,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 열린 팝오버에서 아이콘을 누르면 .transient가 누르는 순간 먼저 닫고, 뗄 때 이 함수가 불려 다시 열린다.
     /// 방금 닫혔으면 다시 열지 않아 이 깜빡임을 막는다.
     private func togglePopover() {
-        if panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
+        if presenter.panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
         let button = statusItem.button
-        guard closeBeforeShow(anchoredHere: popoverAnchor === button) else { return }
-        showPopover(fresh: true)
-    }
-
-    /// 같은 앵커에서 열려 있으면 닫기만 하고, 다른 앵커에서 열려 있으면 바로 닫아 다시 열 수 있게 한다.
-    /// false면 호출한 쪽은 열지 않는다(방금 닫혔거나 이번 누름이 닫기였다).
-    private func closeBeforeShow(anchoredHere: Bool) -> Bool {
-        if popover.isShown {
-            if anchoredHere { popover.performClose(nil); return false }
-            // performClose는 닫히는 애니메이션 동안 isShown이 true라 이어지는 showPopover가 아무것도 하지 않는다.
-            popover.close()
-        } else if justClosed(anchoredHere: anchoredHere) {
-            return false
-        }
-        return true
-    }
-
-    /// 사용자가 새로 여는 모든 경로가 부른다. relocateError를 빠뜨리면 지난 "폴더 다시 지정" 거절 문구가 남는다.
-    private func beginFreshOpen() {
-        popoverModel.prepareForFreshOpen()
-        relocateError = nil
-    }
-
-    private func justClosed(anchoredHere: Bool) -> Bool {
-        guard anchoredHere, let closed = popoverClosedAt else { return false }
-        return Date().timeIntervalSince(closed) < 0.3
-    }
-
-    /// fresh가 false면(파일 선택 창 뒤, 캐릭터가 선택을 정해 둔 뒤) 하던 상태를 그대로 둔다.
-    /// 캐릭터를 누르면 캐릭터 옆에 연다. 전체화면 앱에서는 메뉴 막대가 숨어 아이콘 아래가 화면 맨 위가 된다.
-    private func showPopover(fresh: Bool, anchor: NSView? = nil) {
-        guard !popover.isShown, let button = statusItem.button else { return }
-        // 숨은 창에 붙이면 팝오버가 보이지 않는다.
-        let target = anchor.flatMap { $0.window?.isVisible == true ? $0 : nil } ?? button
-        popoverAnchor = target
-        if fresh { beginFreshOpen() }
-        // 폴더 이름 변경과 알림 권한 변경은 알려 주는 시스템 신호를 받지 않으므로, 열 때마다 다시 본다.
-        refreshProjectFolders()
-        notifier.refreshAuthorization()
-        pushPopoverState()
-        // LSUIElement 앱은 활성화하지 않으면 팝오버 창이 키 창이 못 되어 입력·복사가 안 되고 바깥 클릭으로 닫히지 않을 때가 있다.
-        NSApp.activate(ignoringOtherApps: true)
-        // 자리가 모자라면 NSPopover가 반대쪽으로 바꾼다.
-        popover.show(relativeTo: target.bounds, of: target, preferredEdge: target === button ? .minY : .maxY)
-        popover.contentViewController?.view.window?.makeKey()
-    }
-
-    /// .transient는 바깥 클릭만 본다. 다른 앱 전환, Spotlight, 앱 안 다른 창이 키를 가져가는 경우도 닫는다.
-    /// 팝오버 안의 메뉴·Picker는 키 창을 바꾸지 않아 닫히지 않는다.
-    func popoverDidShow(_ notification: Notification) {
-        dismissWatcher.onDismiss = { [weak self] in
-            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
-            self.popover.performClose(nil)
-        }
-        dismissWatcher.start()
-        guard let window = popover.contentViewController?.view.window else { return }
-        resignKeyObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignKeyNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            // 선택 창은 runPanelOutsidePopover가 닫고 다시 연다.
-            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
-            self.popover.performClose(nil)
-        }
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        popoverClosedAt = Date()
-        dismissWatcher.stop()
-        if let observer = resignKeyObserver {
-            NotificationCenter.default.removeObserver(observer)
-            resignKeyObserver = nil
-        }
-    }
-
-    /// body는 메인 스레드에서 동기로(runModal) 끝나야 한다.
-    /// 닫고 다시 여는 이유: .transient 팝오버는 선택 창이 키 창이 되는 순간 저절로 닫힌다. .applicationDefined로 열어 두면
-    /// 상태 막대 팝오버 창이 높은 층에 떠서 선택 창을 가린다. 화면 상태는 뷰 모델에 있어 닫혀도 사라지지 않는다.
-    /// 주의: 같은 차례에 runModal을 부르면 닫히는 팝오버와 모달이 겹쳐 다음 차례에 띄운다.
-    private func runPanelOutsidePopover(_ body: @escaping () -> Void) {
-        guard !panelIsOpen else { return }
-        panelIsOpen = true
-        popover.performClose(nil)
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            body()
-            self.panelIsOpen = false
-            self.showPopover(fresh: false, anchor: self.popoverAnchor)
-        }
+        guard presenter.closeBeforeShow(anchoredHere: presenter.anchor === button) else { return }
+        presenter.show(fresh: true)
     }
 
     // MARK: 오른쪽 클릭 메뉴
@@ -408,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// statusItem.menu를 고정으로 걸면 왼쪽 클릭도 메뉴를 열어 팝오버를 띄울 수 없어, 잠깐 걸고 바로 뗀다.
     /// performClick은 메뉴가 닫힐 때까지 돌아오지 않는다. 돌아온 뒤 떼야 다음 왼쪽 클릭이 팝오버를 연다.
     private func showQuitMenu() {
-        if popover.isShown { popover.performClose(nil) }
+        if presenter.isShown { presenter.performClose() }
         guard let button = statusItem.button else { return }
         statusItem.menu = quitMenu
         button.performClick(nil)
@@ -502,7 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     /// 이미 등록한 폴더면 새로 등록하지 않고 그 프로젝트로 옮겨 폼만 연다.
     private func addProject() {
-        runPanelOutsidePopover { [weak self] in
+        presenter.runPanelOutsidePopover { [weak self] in
             guard let self = self else { return }
             let panel = NSOpenPanel()
             panel.title = "프로젝트 폴더 선택"
@@ -525,7 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     /// 숨김 파일을 보이고 ~/.venvs에서 시작한다. 취소하면 폼은 고르기 전 상태 그대로 보인다.
     private func choosePythonFile() {
-        runPanelOutsidePopover { [weak self] in
+        presenter.runPanelOutsidePopover { [weak self] in
             let panel = NSOpenPanel()
             panel.title = "Python 실행 파일 선택"
             panel.message = "예: ~/.venvs/<이름>/bin/python"
@@ -597,7 +507,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 실행 중에도 막지 않는다. 실행은 시작할 때 받은 경로로 계속 돈다.
     private func relocateProject(_ id: UUID) {
         guard let project = registry.project(id: id) else { return }
-        runPanelOutsidePopover { [weak self] in
+        presenter.runPanelOutsidePopover { [weak self] in
             guard let self = self else { return }
             let panel = NSOpenPanel()
             panel.title = "프로젝트 폴더 다시 지정"
