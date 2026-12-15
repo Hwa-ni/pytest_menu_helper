@@ -25,7 +25,7 @@ struct EnvRowView: View {
                     } else if let progress = row.progress {
                         ProgressView(value: progress).progressViewStyle(.linear).controlSize(.small).tint(color)
                     }
-                    Text(row.statusText).font(.caption).foregroundStyle(row.tone == .idle ? Color.secondary : color)
+                    Text(row.statusText).font(.caption).foregroundStyle(toneColor(row.tone))
                         .lineLimit(1).truncationMode(.tail)
                         .help(row.actionHelp ?? row.statusText) // 긴 이유는 잘리므로 마우스를 올리면 전체를 보여 준다
                 }
@@ -88,7 +88,7 @@ struct IssueLineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(line.text).font(.caption)
-                .foregroundStyle(Color(nsColor: line.isError ? .systemRed : .systemOrange))
+                .foregroundStyle(toneColor(line.isError ? .failed : .attention))
                 .fixedSize(horizontal: false, vertical: true)
             if let command = line.fixCommand {
                 HStack(spacing: 6) {
@@ -115,7 +115,7 @@ struct RemovalConfirmView: View {
             Text(confirmation.title).font(.system(size: 12, weight: .semibold))
             Text(confirmation.message).font(.caption).fixedSize(horizontal: false, vertical: true)
             if let reason = confirmation.blockedReason {
-                Text(reason).font(.caption).foregroundStyle(Color(nsColor: .systemRed))
+                Text(reason).font(.caption).foregroundStyle(toneColor(.failed))
             }
             HStack {
                 Spacer()
@@ -124,8 +124,8 @@ struct RemovalConfirmView: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .systemRed).opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .systemRed).opacity(0.3)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(toneColor(.failed).opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(toneColor(.failed).opacity(0.3)))
     }
 }
 
@@ -137,8 +137,7 @@ struct EnvironmentFormView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("환경 추가").font(.system(size: 12, weight: .semibold))
-            Text("사용할 Python을 고르세요. 앱은 선택한 Python으로 정보를 읽기만 하고 환경을 바꾸지 않습니다.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            NoteText("사용할 Python을 고르세요. 앱은 선택한 Python으로 정보를 읽기만 하고 환경을 바꾸지 않습니다.")
             if form.candidates.isEmpty && form.customPath == nil {
                 Text("자동으로 찾은 후보가 없습니다(프로젝트 .venv, ~/.venvs). \"다른 파일 선택...\"으로 고르세요.")
                     .font(.caption).fixedSize(horizontal: false, vertical: true)
@@ -159,7 +158,7 @@ struct EnvironmentFormView: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { model.submitForm() }
             if let error = form.error {
-                Text(error).font(.caption).foregroundStyle(Color(nsColor: .systemRed))
+                Text(error).font(.caption).foregroundStyle(toneColor(.failed))
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -169,6 +168,6 @@ struct EnvironmentFormView: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+        .cardBackground()
     }
 }

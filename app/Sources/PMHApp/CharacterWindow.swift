@@ -24,7 +24,7 @@ final class CharacterWindowController: NSObject, WKNavigationDelegate {
     private static let originYKey = "characterOriginY"
     static let visibleKey = "characterVisible"
 
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "character")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "character")
 
     /// 끌기가 아닌 클릭. 첫 값은 팝오버를 옆에 열 기준 뷰다.
     var onClick: (NSView, CharacterState) -> Void = { _, _ in }

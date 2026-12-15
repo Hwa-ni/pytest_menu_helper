@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         onChange: { [weak self] snapshot in self?.externalStateArrived(snapshot) },
         onLog: { message in AppDelegate.log.notice("\(message, privacy: .public)") })
     /// 개인 정보 가림을 끈다(.public). 경로·실행 ID를 검증에 그대로 봐야 한다(로컬 기기 로그).
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "external")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "external")
     private var runSnapshot = RunSnapshot()
     private var externalSnapshot = ExternalSnapshot()
     /// 같으면 다시 넘기지 않는다.
@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private var historyWritable = true
     /// 다음 저장이 성공하면 지운다.
     private var historySaveError: String?
-    private static let historyLog = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "history")
+    private static let historyLog = Logger(subsystem: AppLog.subsystem, category: "history")
     private var missingFolders: Set<UUID> = []
     /// 팝오버를 새로 열면 지운다.
     private var relocateError: String?
@@ -248,8 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         if panelIsOpen { return }
         // performClose는 애니메이션 동안 isShown이 true라 다시 열지 못해, 바로 닫고 다시 연다.
         if popover.isShown { popover.close() }
-        popoverModel.prepareForFreshOpen()
-        relocateError = nil
+        beginFreshOpen()
         popoverModel.focusEnvironment(envID)
         if showComparison { popoverModel.requestComparisonScroll() }
         let anchor = character?.isVisible == true ? character?.anchorView : nil
@@ -294,15 +293,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// "열린 채 캐릭터를 눌렀더니 닫히기만 했다"가 된다.
     private func characterClicked(anchor: NSView, state: CharacterState) {
         if panelIsOpen { return }
-        let anchoredHere = popoverAnchor === anchor
-        if popover.isShown {
-            if anchoredHere { popover.performClose(nil); return }
-            // performClose는 닫히는 애니메이션 동안 isShown이 true라 이어지는 showPopover가 아무것도 하지 않는다.
-            popover.close()
-        } else if justClosed(anchoredHere: anchoredHere) {
-            return
-        }
-        popoverModel.prepareForFreshOpen()
+        guard closeBeforeShow(anchoredHere: popoverAnchor === anchor) else { return }
+        beginFreshOpen()
         popoverModel.focusEnvironment(state.envID)
         showPopover(fresh: false, anchor: anchor)
     }
@@ -321,15 +313,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private func togglePopover() {
         if panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
         let button = statusItem.button
-        let anchoredHere = popoverAnchor === button
+        guard closeBeforeShow(anchoredHere: popoverAnchor === button) else { return }
+        showPopover(fresh: true)
+    }
+
+    /// 같은 앵커에서 열려 있으면 닫기만 하고, 다른 앵커에서 열려 있으면 바로 닫아 다시 열 수 있게 한다.
+    /// false면 호출한 쪽은 열지 않는다(방금 닫혔거나 이번 누름이 닫기였다).
+    private func closeBeforeShow(anchoredHere: Bool) -> Bool {
         if popover.isShown {
-            if anchoredHere { popover.performClose(nil); return }
-            // 바로 닫는 이유는 characterClicked와 같다.
+            if anchoredHere { popover.performClose(nil); return false }
+            // performClose는 닫히는 애니메이션 동안 isShown이 true라 이어지는 showPopover가 아무것도 하지 않는다.
             popover.close()
         } else if justClosed(anchoredHere: anchoredHere) {
-            return
+            return false
         }
-        showPopover(fresh: true)
+        return true
+    }
+
+    /// 사용자가 새로 여는 모든 경로가 부른다. relocateError를 빠뜨리면 지난 "폴더 다시 지정" 거절 문구가 남는다.
+    private func beginFreshOpen() {
+        popoverModel.prepareForFreshOpen()
+        relocateError = nil
     }
 
     private func justClosed(anchoredHere: Bool) -> Bool {
@@ -344,10 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         // 숨은 창에 붙이면 팝오버가 보이지 않는다.
         let target = anchor.flatMap { $0.window?.isVisible == true ? $0 : nil } ?? button
         popoverAnchor = target
-        if fresh {
-            popoverModel.prepareForFreshOpen()
-            relocateError = nil
-        }
+        if fresh { beginFreshOpen() }
         // 폴더 이름 변경과 알림 권한 변경은 알려 주는 시스템 신호를 받지 않으므로, 열 때마다 다시 본다.
         refreshProjectFolders()
         notifier.refreshAuthorization()
@@ -470,13 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     // MARK: 아이콘
 
     private func menuBarImage() -> NSImage {
-        if let url = Bundle.main.url(forResource: "mascot-fox-menubar", withExtension: "svg"),
-           let image = NSImage(contentsOf: url), image.isValid {
-            image.size = NSSize(width: 18, height: 18)
-            return image
-        }
-        if let url = Bundle.main.url(forResource: "mascot-fox-menubar@2x", withExtension: "png"),
-           let image = NSImage(contentsOf: url), image.isValid {
+        if let image = Mascot.loadImage() {
             image.size = NSSize(width: 18, height: 18)
             return image
         }
@@ -489,7 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     // MARK: 검사
 
     /// 시작하면 결과를 지워 "검사 중"으로 보인다. 완료는 DispatchQueue.main으로 오는데, 메인 큐는 common 모드에서
-    /// 처리되어 팝오버 안 메뉴나 선택 창이 떠 있어도 바로 반영된다.
+    /// 처리되어 팝오버 안 메뉴나 선택 창이 떠 있어도 바로 반영된다(MainRunLoop.swift와 같은 전제).
     private func recheck(_ env: PMHEnvironment) {
         checks[env.id] = nil
         checker.checkAsync(pythonPath: env.pythonPath) { [weak self] result in

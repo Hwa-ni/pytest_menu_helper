@@ -44,7 +44,7 @@ struct PopoverRootView: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(model.notices.enumerated()), id: \.offset) { _, notice in
                 Label(notice, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(Color(nsColor: .systemOrange))
+                    .font(.caption).foregroundStyle(toneColor(.attention))
                     .fixedSize(horizontal: false, vertical: true)
             }
             // 경고가 아니라 안내라 회색으로 보인다.
@@ -84,8 +84,7 @@ struct PopoverRootView: View {
             // 권한이 없어도 팝오버·캐릭터·실행은 동작하므로 막지 않고 고치는 길만 알려 준다.
             if let notice = model.notificationNotice {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(notice).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    NoteText(notice)
                     Spacer(minLength: 0)
                     Button("설정 열기") { model.onOpenNotificationSettings() }
                         .controlSize(.small)
@@ -256,7 +255,7 @@ struct PopoverRootView: View {
             if let error = state.projectFolderError, let projectID = state.selectedProjectID {
                 HStack(spacing: 6) {
                     Label(error, systemImage: "folder.badge.questionmark")
-                        .font(.caption).foregroundStyle(Color(nsColor: .systemRed))
+                        .font(.caption).foregroundStyle(toneColor(.failed))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button("폴더 다시 지정") { model.onRelocateProject(projectID) }

@@ -10,7 +10,7 @@ import Security
 import UserNotifications
 
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "notify")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "notify")
     /// 앱 번들 id 영역의 UserDefaults. 캐릭터 보이기 설정과 같은 곳이다.
     static let enabledKey = "completionNotificationsEnabled"
     /// userInfo 키. 클릭했을 때 고를 환경 id.
@@ -159,7 +159,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// 이 앱 항목으로 바로 가는 주소를 먼저 쓰고, 실패하면 알림 화면 첫 페이지를 연다.
     /// macOS 13부터 시스템 설정 주소 형식이 바뀌었고, 버전에 따라 id 매개변수를 무시한다.
     static func openSystemSettings() {
-        let id = Bundle.main.bundleIdentifier ?? "dev.yohwan.pytest-menu-helper"
+        let id = Bundle.main.bundleIdentifier ?? AppLog.subsystem
         let candidates = [
             "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
             "x-apple.systempreferences:com.apple.preference.notifications",
