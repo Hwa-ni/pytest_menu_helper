@@ -13,6 +13,7 @@ from typing import Any, Iterable
 CATEGORIES = ("passed", "failed", "error", "skipped", "xfailed", "xpassed", "incomplete")
 # 테스트 하나의 상태가 아니라 "수집됐는데 결과 이벤트가 없는 테스트 수"라 CATEGORIES와 따로 둔다.
 # 중지나 -x로 일찍 끝났을 때 수집 수와 합계가 안 맞는 이유를 보여 준다.
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 COUNT_KEYS = CATEGORIES + ("not_run",)
 
 
@@ -56,6 +57,7 @@ def _xfail_reason(value: Any) -> str | None:
     pytest 8.3.5의 실행 중 pytest.xfail()은 "reason: 이유"를 주고, 8.4.2·9.2.0과 마커 xfail은 접두어가 없다.
     떼지 않으면 같은 이유가 pytest 버전에 따라 다르게 보인다.
     """
+    # 설치 조건은 pytest>=8.4지만 8.3.x가 실제로 쓰이는 환경이 있어 방어로 둔다.
     text = _clean_reason(value)
     if text is not None and text.startswith("reason: "):
         text = text[len("reason: "):]
@@ -90,7 +92,7 @@ def aggregate(events: Iterable[dict[str, Any]], *, process_running: bool = False
     seen_collected = False
     collected_nodeids: list[str] | None = None
     for index, row in enumerate(rows):
-        if row.get("schema_version") not in (1, 2) or row.get("run_id") != run_id or row.get("project_root") != root:
+        if row.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS or row.get("run_id") != run_id or row.get("project_root") != root:
             raise ValueError("서로 다른 실행 또는 지원하지 않는 이벤트가 섞였습니다")
         kind = row.get("event")
         if (index and kind == "session_start") or finish is not None:

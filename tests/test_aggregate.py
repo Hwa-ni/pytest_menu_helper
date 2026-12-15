@@ -6,21 +6,22 @@ from pathlib import Path
 
 import pytest
 
+from _helpers import run_plugin_pytest
 from pytest_menu_helper.aggregate import aggregate, read_jsonl
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def base_event(**extra):
+    return {'schema_version': 2, 'run_id': 'r', 'project_root': '/p', **extra}
 
 
 def run_case(tmp_path, source, *args):
     test_file = tmp_path / 'test_sample.py'
     test_file.write_text(source, encoding='utf-8')
     output = tmp_path / 'events.jsonl'
-    env = os.environ.copy()
-    env.update(PYTHONPATH=str(ROOT / 'src'), PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTHONDONTWRITEBYTECODE='1')
-    result = subprocess.run([sys.executable, '-m', 'pytest', '-p', 'no:cacheprovider',
-                             '-p', 'pytest_menu_helper.plugin', '--menu-events', str(output),
-                             *args, str(test_file)], cwd=tmp_path, env=env,
-                            capture_output=True, text=True, timeout=30)
+    result = run_plugin_pytest(tmp_path, '--menu-events', output, *args, test_file,
+                               use_project_root=False, isolate_events=False)
     events = [json.loads(line) for line in output.read_text().splitlines()]
     return result, events
 

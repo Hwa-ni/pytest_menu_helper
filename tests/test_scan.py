@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from _helpers import run_plugin_pytest
 from pytest_menu_helper import scan as scan_module
 from pytest_menu_helper.scan import scan
 
@@ -57,20 +58,8 @@ def run_scanner(script, root, *, cwd=None, isolated=True, extra_args=(), env=Non
 
 
 def run_pytest(project, *args, extra_env=None):
-    """플러그인을 -p로 직접 불러 실제 pytest 프로세스를 실행한다(test_event_integration.py의 방식)."""
-    env = os.environ.copy()
-    env.pop("PMH_PARENT_RUN_ID", None)
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-    env.pop("PYTEST_MENU_DISABLE", None)
-    env.pop("PMH_ENV_ID", None)
-    env["PYTEST_MENU_EVENTS_DIR"] = str(Path(project) / ".isolated-events")
-    env.update(extra_env or {})
-    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), env.get("PYTHONPATH", "")])
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "--rootdir", str(project), "-p", "no:cacheprovider",
-         "-p", "pytest_menu_helper.plugin", *map(str, args)],
-        cwd=project, env=env, text=True, capture_output=True, timeout=60,
-    )
+    """플러그인을 -p로 직접 불러 실제 pytest 프로세스를 실행한다(_helpers의 공통 실행기)."""
+    return run_plugin_pytest(project, *args, extra_env=extra_env, timeout=60)
 
 
 def test_excludes_known_dirs_with_reasons(tmp_path):
