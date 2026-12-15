@@ -205,7 +205,6 @@ public enum HistoryPresentation {
     }
 
     static func argsText(_ args: [String]) -> String { args.isEmpty ? "인수 없음" : args.joined(separator: " ") }
-    static func sourceText(_ source: RecordSource) -> String { source == .terminal ? "터미널" : "앱" }
 
     /// 이름 최대 nameLimit개와 " 외 k건".
     private static func nameList(_ names: [String]) -> String {
@@ -232,13 +231,13 @@ public enum HistoryPresentation {
         }
         func time(_ r: RunRecord) -> String { EnvComparison.finishedText(r.finishedAt, now: now, timeZone: timeZone) }
 
-        model.latestText = "마지막 기록: \(time(current)) · \(sourceText(current.source)) · \(current.statusText)"
+        model.latestText = "마지막 기록: \(time(current)) · \(current.source.label) · \(current.statusText)"
 
         let baseline = HistoryComparison.baseline(for: current, earlier: Array(records.dropLast()))
         switch baseline {
         case .found(let previous, let skippedNotCompleted, let skippedOtherArgs):
             let diff = HistoryComparison.diff(previous: previous, current: current)
-            model.scopeText = "비교 기준: \(time(previous)) 실행(\(sourceText(previous.source))) · 조건 \(argsText(previous.args ?? [])) · 비교한 테스트 \(diff.comparedCount)건"
+            model.scopeText = "비교 기준: \(time(previous)) 실행(\(previous.source.label)) · 조건 \(argsText(previous.args ?? [])) · 비교한 테스트 \(diff.comparedCount)건"
             fill(&model, diff: diff, skippedNotCompleted: skippedNotCompleted, skippedOtherArgs: skippedOtherArgs)
         case .currentNotCompleted(let text): model.scopeText = notCompletedText(text)
         case .firstRun: model.scopeText = firstRunText
@@ -256,7 +255,7 @@ public enum HistoryPresentation {
             let r = records[index]
             model.recent.append(HistoryRowModel(
                 id: r.runID,
-                text: "\(time(r)) · \(sourceText(r.source)) · \(r.statusText) · \(changeText(for: r, earlier: Array(records[..<index])))"))
+                text: "\(time(r)) · \(r.source.label) · \(r.statusText) · \(changeText(for: r, earlier: Array(records[..<index])))"))
         }
         return model
     }

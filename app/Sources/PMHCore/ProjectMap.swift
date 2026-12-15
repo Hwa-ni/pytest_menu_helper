@@ -369,7 +369,7 @@ public enum MapPresentation {
                 summary = s
                 let env = input.envName ?? "-"
                 let finished = input.finishedAt.map { EnvComparison.finishedText($0, now: now, timeZone: timeZone) } ?? "끝난 시각 모름"
-                let source = input.source == .terminal ? "터미널" : "앱"
+                let source = (input.source ?? .app).label
                 var text = "\(env) · \(finished) · \(source) · \(status) · 실행 순서 \(s.tests.count)건"
                 if !s.notRun.isEmpty { text += " · 미실행 \(s.notRun.count)" }
                 model.resultText = text

@@ -176,10 +176,12 @@ public enum ProcessLiveness {
 
 // MARK: 외부 실행 상태 값
 
-/// 팝오버가 "터미널" 표시를 붙일 때 쓴다.
-public enum RunSource: Equatable {
-    case app
-    case terminal
+/// 결과를 낸 실행이 앱(▶)인지 다른 터미널인지. history.json에 원시 값("app", "terminal")으로 남으므로 바꾸지 않는다.
+public enum RunSource: String, Codable, Equatable {
+    case app, terminal
+
+    /// "앱" 또는 "터미널". 환경 비교 열, 맵, 이력 줄, 터미널 결과 꼬리(" · 터미널")가 같은 말을 쓴다.
+    public var label: String { self == .terminal ? "터미널" : "앱" }
 }
 
 public struct ExternalActive: Equatable {

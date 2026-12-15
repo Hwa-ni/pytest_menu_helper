@@ -23,7 +23,7 @@ private func tests(_ pairs: [(String, String)]) -> [RecordedTest] {
 private func rec(_ runID: String, at seconds: TimeInterval, _ pairs: [(String, String)] = [], notRun: [String] = [],
                  state: String? = "completed", verdict: String? = "failed", kind: RecordKind = .finished,
                  args: [String]? = [], env: RunEnvironmentInfo? = info(), envID: String = "a",
-                 project: UUID = pid, status: String = "실패 1", source: RecordSource = .app) -> RunRecord {
+                 project: UUID = pid, status: String = "실패 1", source: RunSource = .app) -> RunRecord {
     RunRecord(runID: runID, projectID: project, envID: envID, finishedAt: t(seconds), source: source, kind: kind,
               statusText: status, state: state, verdict: verdict, exitCode: nil, counts: [:], args: args, env: env,
               tests: tests(pairs), notRun: notRun)
@@ -113,6 +113,29 @@ private func tempFile() -> URL { tempDir().appendingPathComponent("history.json"
         #expect(out.history.runs.isEmpty)
         #expect(out.warning != nil)
         #expect(!out.writable)
+    }
+
+    /// RecordSource를 RunSource로 합친 뒤에도 이미 저장된 파일을 그대로 읽고 같은 원시 값으로 쓴다.
+    @Test func existingFileFormatSourceValuesRoundTrip() throws {
+        let file = tempFile()
+        let json = """
+        {"runs":[{"args":[],"counts":{"passed":1},"env_id":"a","finished_at":"2026-01-02T03:04:05Z","kind":"finished",\
+        "not_run":[],"project_id":"11111111-2222-3333-4444-555555555555","run_id":"r1","source":"terminal",\
+        "state":"completed","status_text":"통과","tests":[{"nodeid":"t.py::a","occurrence":1,"status":"passed"}],\
+        "verdict":"passed"},{"counts":{},"env_id":"a","finished_at":"2026-01-02T03:05:05Z","kind":"incomplete",\
+        "not_run":[],"project_id":"11111111-2222-3333-4444-555555555555","run_id":"r2","source":"app",\
+        "status_text":"미완료","tests":[]}],"version":1}
+        """
+        try json.write(to: file, atomically: true, encoding: .utf8)
+        let store = HistoryStore(fileURL: file)
+        let out = store.load()
+        #expect(out.warning == nil)
+        #expect(out.history.runs.map(\.source) == [.terminal, .app])
+        #expect(out.history.runs.map(\.source.label) == ["터미널", "앱"])
+        try store.save(out.history)
+        let text = try String(contentsOf: file)
+        #expect(text.contains("\"source\":\"terminal\""))
+        #expect(text.contains("\"source\":\"app\""))
     }
 
     @Test func brokenFileThatCannotBeMovedIsNotWritable() throws {

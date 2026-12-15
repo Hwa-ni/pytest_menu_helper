@@ -157,7 +157,7 @@ public enum EnvComparison {
     static func column(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool,
                        now: Date, timeZone: TimeZone) -> ComparisonColumn {
         let python = ResultPresentation.pythonLabel(check)
-        let source = snapshot.sources[env.id] == .terminal ? "터미널" : "앱"
+        let source = (snapshot.sources[env.id] ?? .app).label
         let finished = snapshot.finishedAt[env.id].map { finishedText($0, now: now, timeZone: timeZone) } ?? "끝난 시각 모름"
         return ComparisonColumn(id: env.id, name: env.name, pythonText: python, sourceText: source,
                                 finishedText: finished, isSelected: selected)

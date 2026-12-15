@@ -3,10 +3,6 @@
 
 import Foundation
 
-public enum RecordSource: String, Codable, Equatable {
-    case app, terminal
-}
-
 /// 기록 종류. finished만 테스트별 결과가 있다.
 public enum RecordKind: String, Codable, Equatable {
     case finished, incomplete
@@ -33,7 +29,7 @@ public struct RunRecord: Codable, Equatable {
     /// 등록 환경 id(RunSnapshot 키). 집계기의 env.id가 아니다.
     public var envID: String
     public var finishedAt: Date
-    public var source: RecordSource
+    public var source: RunSource
     public var kind: RecordKind
     /// 기록 시점의 화면 문구. 재시작 뒤 목록에 그대로 보인다.
     public var statusText: String
@@ -57,7 +53,7 @@ public struct RunRecord: Codable, Equatable {
         case notRun = "not_run"
     }
 
-    public init(runID: String, projectID: UUID, envID: String, finishedAt: Date, source: RecordSource,
+    public init(runID: String, projectID: UUID, envID: String, finishedAt: Date, source: RunSource,
                 kind: RecordKind, statusText: String, state: String? = nil, verdict: String? = nil,
                 exitCode: Int? = nil, counts: [String: Int] = [:], args: [String]? = nil,
                 env: RunEnvironmentInfo? = nil, tests: [RecordedTest] = [], notRun: [String] = []) {
@@ -104,7 +100,7 @@ public struct RunHistory: Codable, Equatable {
             known.insert(runID)
             added.append(Self.record(runID: runID, projectID: entry.project.id, envID: envID, outcome: outcome,
                                      finishedAt: snapshot.finishedAt[envID] ?? now,
-                                     source: snapshot.sources[envID] == .terminal ? .terminal : .app))
+                                     source: snapshot.sources[envID] ?? .app))
         }
         guard !added.isEmpty else { return (self, []) }
         // 한 번에 여럿이 더해지면 끝난 순으로 붙인다. 같으면 환경 id 순이라 결과가 흔들리지 않는다.
@@ -123,7 +119,7 @@ public struct RunHistory: Codable, Equatable {
     }
 
     public static func record(runID: String, projectID: UUID, envID: String, outcome: RunOutcome,
-                              finishedAt: Date, source: RecordSource) -> RunRecord {
+                              finishedAt: Date, source: RunSource) -> RunRecord {
         let text = ResultPresentation.outcomeStatus(outcome).text
         func base(_ kind: RecordKind) -> RunRecord {
             RunRecord(runID: runID, projectID: projectID, envID: envID, finishedAt: finishedAt, source: source,

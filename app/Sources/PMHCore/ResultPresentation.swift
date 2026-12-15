@@ -376,7 +376,7 @@ public enum ResultPresentation {
     /// 터미널 결과에는 출처를 붙인다. 빠지면 "앱에서 돌렸더니 실패"로 읽힌다. 캐릭터 아래 글씨도 이 함수를 쓴다.
     public static func resultStatusText(_ outcome: RunOutcome, source: RunSource?) -> String {
         let text = outcomeStatus(outcome).text
-        return source == .terminal ? "\(text) · 터미널" : text
+        return source == .terminal ? "\(text) · \(RunSource.terminal.label)" : text
     }
 
     /// pid로 살아 있음을 확인할 수 없으면(구버전 플러그인) "실행 중"이라고 쓰지 않는다. 이미 끝났을 수도 있다.
