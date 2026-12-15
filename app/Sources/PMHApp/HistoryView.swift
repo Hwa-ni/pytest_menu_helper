@@ -13,13 +13,13 @@ struct HistoryView: View {
                 Text("같은 환경의 지난 실행과 비교").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             if let empty = section.emptyText {
-                note(empty)
+                NoteText(empty)
             } else {
-                if let latest = section.latestText { note(latest) }
+                if let latest = section.latestText { NoteText(latest) }
                 if let scope = section.scopeText {
                     // 환경 바뀜만 주황이다. 나머지 "비교하지 않음"은 오류가 아니라 중립 안내다.
                     Text(scope).font(.caption)
-                        .foregroundStyle(section.scopeTone == .idle ? Color.secondary : toneColor(section.scopeTone))
+                        .foregroundStyle(toneColor(section.scopeTone))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if section.newFailureCount > 0 {
@@ -29,27 +29,19 @@ struct HistoryView: View {
                     list("회복 \(section.recoveredCount)", .passed, section.recovered, more: section.recoveredMoreText)
                 }
                 if let summary = section.summaryText {
-                    Text(summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    NoteText(summary)
                 }
-                ForEach(Array(section.notes.enumerated()), id: \.offset) { _, text in note(text) }
+                NoteList(section.notes)
                 if !section.recent.isEmpty { recent }
             }
         }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func list(_ title: String, _ tone: StatusTone, _ names: [String], more: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(toneColor(tone))
             ForEach(Array(names.enumerated()), id: \.offset) { _, name in
-                // nodeid는 길어 가운데를 줄이고, 전체 이름은 마우스를 올리면 보인다.
-                Text(name).font(.system(size: 11, design: .monospaced))
-                    .lineLimit(1).truncationMode(.middle).help(name)
-                    .textSelection(.enabled)
-                    .padding(.leading, 8)
+                NodeIDText(name).padding(.leading, 8)
             }
             if let more = more { Text(more).font(.caption).foregroundStyle(.secondary).padding(.leading, 8) }
         }

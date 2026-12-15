@@ -10,10 +10,7 @@ struct DetailView: View {
             if !detail.info.isEmpty {
                 // 경로를 복사할 수 있게 선택 가능으로 둔다.
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(detail.info.enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.caption).foregroundStyle(.secondary)
-                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
+                    NoteList(detail.info, selectable: true)
                 }
             }
             HStack(spacing: 6) {
@@ -26,9 +23,7 @@ struct DetailView: View {
                 ElapsedView(text: detail.elapsedText, startedAt: detail.liveStartedAt).frame(maxWidth: .infinity)
             }
             if !detail.counts.isEmpty { CountsView(items: detail.counts) }
-            ForEach(Array(detail.notes.enumerated()), id: \.offset) { _, note in
-                Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+            NoteList(detail.notes)
             if !detail.failures.isEmpty {
                 Divider()
                 FailureListView(envID: detail.envID, entries: detail.failures, finishedAt: detail.runFinishedAt, model: model)
@@ -49,18 +44,15 @@ struct RingView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
+            RingFrame {
                 if let fraction = ring.fraction {
                     Circle().trim(from: 0, to: fraction)
                         .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         // 기본은 3시 방향이라 12시 방향에서 시작하게 돌린다.
                         .rotationEffect(.degrees(-90))
                 }
-                Text(ring.center).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                    .minimumScaleFactor(0.6).lineLimit(1).padding(.horizontal, 6)
+                RingLabel(ring.center)
             }
-            .frame(width: 58, height: 58)
             Text(ring.caption).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -75,24 +67,17 @@ struct ElapsedView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
+            RingFrame {
                 if let start = startedAt {
                     TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                        label(ResultPresentation.formatElapsed(context.date.timeIntervalSince(start)))
+                        RingLabel(ResultPresentation.formatElapsed(context.date.timeIntervalSince(start)))
                     }
                 } else {
-                    label(text)
+                    RingLabel(text)
                 }
             }
-            .frame(width: 58, height: 58)
             Text("소요 시간").font(.caption2).foregroundStyle(.secondary)
         }
-    }
-
-    private func label(_ s: String) -> some View {
-        Text(s).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-            .minimumScaleFactor(0.6).lineLimit(1).padding(.horizontal, 6)
     }
 }
 

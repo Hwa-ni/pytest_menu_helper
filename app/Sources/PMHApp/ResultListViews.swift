@@ -46,8 +46,7 @@ struct FailureRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Button(action: toggle) {
                     HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.caption).foregroundStyle(.secondary).frame(width: 10)
+                        DisclosureChevron(isExpanded: isExpanded, width: 10)
                         VStack(alignment: .leading, spacing: 2) {
                             // nodeid가 길어 접힌 상태에서는 가운데를 줄인다(파일명과 테스트 이름이 둘 다 보이게).
                             Text(entry.title).font(.system(size: 11, design: .monospaced))
@@ -96,7 +95,7 @@ struct FailureRowView: View {
             }
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+        .cardBackground()
     }
 }
 
@@ -131,8 +130,7 @@ struct AttentionGroupView: View {
         VStack(alignment: .leading, spacing: 4) {
             Button(action: toggle) {
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption).foregroundStyle(.secondary).frame(width: 10)
+                    DisclosureChevron(isExpanded: isExpanded, width: 10)
                     // 상태 라벨만 색을 칠한다. 이유가 길어도 읽기 쉽게 하려는 것이다.
                     Text(group.statusLabel).foregroundStyle(toneColor(group.tone))
                     // 이유는 여러 줄일 수 있어 접힌 상태에서는 2줄까지만 보인다.
@@ -148,13 +146,7 @@ struct AttentionGroupView: View {
             .help(group.summary)
             if isExpanded {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(group.shownTitles.enumerated()), id: \.offset) { _, name in
-                        // nodeid가 길어 가운데를 줄인다. 전체 이름은 마우스를 올리면 보인다.
-                        Text(name).font(.system(size: 11, design: .monospaced))
-                            .lineLimit(1).truncationMode(.middle)
-                            .help(name)
-                            .textSelection(.enabled)
-                    }
+                    ForEach(Array(group.shownTitles.enumerated()), id: \.offset) { _, name in NodeIDText(name) }
                     if let more = group.moreText {
                         Text(more).font(.caption).foregroundStyle(.secondary)
                     }
@@ -164,6 +156,6 @@ struct AttentionGroupView: View {
         }
         .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+        .cardBackground()
     }
 }

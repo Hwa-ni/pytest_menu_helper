@@ -10,13 +10,13 @@ import SwiftUI
 final class PopoverViewModel: ObservableObject {
     /// 같은 값이면 다시 넣지 않는다. 같은 값을 넣어도 @Published는 다시 그리기를 알린다.
     @Published private(set) var state = PopoverState.empty
-    /// "환경 id|항목 id"로 기억한다. 환경을 바꿨을 때 다른 환경의 같은 id 항목이 펼쳐지지 않게 하려는 것이다.
+    /// "환경 id|항목 id"로 기억한다(새로 열어도 유지). 환경을 바꿨을 때 다른 환경의 같은 id 항목이 펼쳐지지 않게 하려는 것이다.
     @Published private(set) var expandedFailures: Set<String> = []
     /// nil이면 "+ 환경 추가" 버튼만 보인다.
     @Published private(set) var form: EnvironmentFormState?
     /// 상태가 바뀔 때마다 removalTarget으로 다시 만든다. 그래야 실행이 시작되면 [제거]가 꺼진다.
     @Published private(set) var removal: RemovalConfirmation?
-    /// 등록 파일 읽기 경고, 저장 실패.
+    /// 등록·이력 파일 읽기 경고와 저장 실패, 경로 설정 경고, 폴더 다시 지정 거절 이유(AppDelegate.pushPopoverState가 모은다).
     @Published private(set) var notices: [String] = []
     /// 버튼 글자를 잠깐 "복사됨"으로 바꾸는 데 쓴다.
     @Published private(set) var copiedCommand: String?
@@ -79,7 +79,7 @@ final class PopoverViewModel: ObservableObject {
     private var removalTarget: RemovalTarget?
 
     func update(registry: Registry, checks: [String: EnvCheck], snapshot: RunSnapshot, notices: [String],
-                missingFolders: Set<UUID> = [], history: RunHistory = RunHistory(), historySaving: Bool = true) {
+                missingFolders: Set<UUID>, history: RunHistory, historySaving: Bool) {
         // 새 결과가 정해지면 지난 결과 기준의 열기 안내를 지운다. 그 뒤 파일이 복구됐거나 위치가 바뀌었을 수 있다.
         if snapshot.finishedAt != self.snapshot.finishedAt || snapshot.runIDs != self.snapshot.runIDs {
             if !openFeedback.isEmpty { openFeedback = [:] }
@@ -99,6 +99,7 @@ final class PopoverViewModel: ObservableObject {
         form = nil
         removalTarget = nil
         if comparisonSameExpanded { comparisonSameExpanded = false }
+        // expandedFailures는 지우지 않는다. 위치를 누르면 팝오버가 닫히므로, 다시 열었을 때 펼친 실패를 이어 볼 수 있어야 한다.
         // 실패 안내는 지우고 주의 문구는 남긴다. 위치를 누르면 팝오버가 닫히므로, 남기지 않으면 주의를 볼 수 없다.
         let failedKeys = openFeedback.filter { $0.value.isFailure }.keys
         if !failedKeys.isEmpty {
@@ -141,7 +142,7 @@ final class PopoverViewModel: ObservableObject {
     }
 
     func toggleFailure(_ key: String) {
-        if expandedFailures.contains(key) { expandedFailures.remove(key) } else { expandedFailures.insert(key) }
+        expandedFailures.toggle(key)
     }
 
     /// 이유나 주의는 openFeedback에 넣어 그 행이 보여 준다.
@@ -162,7 +163,7 @@ final class PopoverViewModel: ObservableObject {
     }
 
     func toggleAttention(_ key: String) {
-        if expandedAttention.contains(key) { expandedAttention.remove(key) } else { expandedAttention.insert(key) }
+        expandedAttention.toggle(key)
     }
 
     func selectEnvironment(_ id: String) {
