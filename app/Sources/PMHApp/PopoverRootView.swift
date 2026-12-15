@@ -1,12 +1,11 @@
-// 메뉴 막대 아이콘을 누르면 열리는 팝오버. 앱의 모든 동작이 이 화면 안에 있고, 종료만 아이콘 오른쪽 클릭 메뉴에 있다.
-// 팝오버 뷰들은 그리기만 한다. 문구·건수·기본 선택·제거 가능 여부는 PMHCore에서 정하고 단위 테스트로 고정했다.
-// 색은 시스템 색과 .secondary만 쓴다. 다크·라이트 모드의 대비를 시스템이 맞추게 하려는 것이다.
+// 메뉴 막대 아이콘을 누르면 열리는 팝오버. 앱의 모든 동작이 여기 있고, 종료만 아이콘 오른쪽 클릭 메뉴에 있다.
+// 뷰는 그리기만 한다. 문구·건수·기본 선택·제거 가능 여부는 PMHCore에서 정하고 단위 테스트로 고정했다.
+// 색은 시스템 색과 .secondary만 써서 다크·라이트 모드의 대비를 시스템에 맡긴다.
 
 import AppKit
 import PMHCore
 import SwiftUI
 
-/// 다크·라이트 모드에 맞춰 시스템이 밝기를 조정하는 색만 쓴다.
 func toneColor(_ tone: StatusTone) -> Color {
     switch tone {
     case .idle: return Color.secondary
@@ -73,7 +72,7 @@ struct PopoverRootView: View {
                 Toggle("캐릭터 보이기", isOn: Binding(get: { model.characterVisible },
                                                     set: { model.onToggleCharacter($0) }))
                     .toggleStyle(.checkbox)
-                    .help("화면 구석의 여우 캐릭터를 보이거나 숨깁니다. 캐릭터를 누르면 이 팝오버가 열립니다.")
+                    .help("여우 캐릭터를 보이거나 숨깁니다. 캐릭터를 누르면 이 팝오버가 열립니다.")
                 // 끄면 권한과 상관없이 보내지 않는다.
                 Toggle("완료 알림", isOn: Binding(get: { model.notificationsEnabled },
                                                  set: { model.onToggleNotifications($0) }))
@@ -126,7 +125,7 @@ struct PopoverRootView: View {
         .padding(.vertical, 24)
     }
 
-    /// 프로젝트 머리를 스크롤 밖에 둔다. 환경 목록을 내려도 어느 프로젝트를 보는지와 프로젝트 전환이 늘 보이게 하려는 것이다.
+    /// 프로젝트 머리를 스크롤 밖에 둔다. 환경 목록을 내려도 현재 프로젝트와 전환이 늘 보인다.
     @ViewBuilder private func leftColumn(_ state: PopoverState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             header(state)
@@ -289,7 +288,7 @@ struct PopoverRootView: View {
         }
     }
 
-    /// 제거 확인 상자는 그 환경 행 바로 아래에 붙인다. 어느 환경을 지우는지 헷갈리지 않게 하려는 것이다.
+    /// 제거 확인 상자는 그 환경 행 바로 아래에 붙여 어느 환경인지 분명하게 한다.
     /// 왼쪽 단 전체가 스크롤하므로 목록에 스크롤을 또 두지 않는다.
     @ViewBuilder private func environmentList(_ state: PopoverState) -> some View {
         VStack(spacing: 2) {

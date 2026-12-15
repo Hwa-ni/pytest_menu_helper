@@ -172,10 +172,10 @@ public struct HistorySectionModel: Equatable {
 
 public enum HistoryPresentation {
     /// 테스트와 화면 확인이 이 문장들을 찾는다.
-    public static let emptyText = "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 앱을 다시 시작해도 유지됩니다."
-    /// 이력 파일을 읽지 못했거나 저장에 실패한 세션. 기록은 보이지만 재시작하면 사라진다.
-    public static let notSavingEmptyText = "아직 기록한 실행이 없습니다. 이력 파일 문제로 지금은 저장하지 않아, 앱을 다시 시작하면 이번 기록은 사라집니다."
-    public static let notSavingNote = "이력 파일 문제로 지금은 저장하지 않습니다. 앱을 다시 시작하면 이번 기록은 사라집니다."
+    public static let emptyText = "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 종료해도 유지됩니다."
+    /// 이력 파일을 읽지 못했거나 저장에 실패했을 때. 기록은 보이지만 종료하면 사라진다.
+    public static let notSavingEmptyText = "아직 기록한 실행이 없습니다. 이력 파일 문제로 지금은 저장하지 않아, 종료하면 이번 기록은 사라집니다."
+    public static let notSavingNote = "이력 파일 문제로 지금은 저장하지 않습니다. 종료하면 이번 기록은 사라집니다."
     public static let firstRunText = "비교하지 않음: 이 환경의 첫 기록입니다."
     public static let argsUnknownText = "비교하지 않음: 이번 실행의 실행 조건 기록이 없습니다(이전 형식 이벤트)."
     public static let environmentUnknownText = "비교하지 않음: 환경 정보(경로·Python·pytest 버전)를 알 수 없습니다."
@@ -293,7 +293,7 @@ public enum HistoryPresentation {
         }
         let excluded = diff.entries(.excluded)
         if !excluded.isEmpty {
-            // 같은 상태끼리(skip → skip)는 바뀐 것이 아니라 뺀다.
+            // 같은 상태끼리(skip과 skip)는 바뀐 것이 아니라 뺀다.
             let moved = excluded.filter { $0.previous.label != $0.current.label }
                 .map { "\($0.title)(\($0.previous.label) → \($0.current.label))" }
             model.notes.append(excludedNote + (moved.isEmpty ? "" : " 상태가 바뀐 것: \(nameList(moved))"))

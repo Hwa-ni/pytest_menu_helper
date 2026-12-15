@@ -32,7 +32,6 @@ public struct CountItem: Equatable, Identifiable {
 
 /// fraction이 nil이면 채우지 않은 빈 링(값을 모름)으로 그린다.
 public struct RingModel: Equatable {
-    /// 범위를 벗어난 값은 만들 때 0~1로 자른다.
     public var fraction: Double?
     public var center: String
     public var caption: String
@@ -190,13 +189,12 @@ public enum ResultPresentation {
         ("not_run", "미실행", .idle), ("incomplete", "미완료", .attention),
     ]
 
-    /// countOrder를 키로 찾는다. 표에 없는 키는 nil.
     static let countMeta: [String: (label: String, tone: StatusTone)] =
         Dictionary(uniqueKeysWithValues: countOrder.map { ($0.key, ($0.label, $0.tone)) })
 
     // MARK: 건수
 
-    /// 집계기가 주지 않은 키는 0으로 본다. 0인 항목도 빠뜨리지 않는다(화면이 흐리게 보여 준다).
+    /// 0인 항목도 넣는다. 화면이 흐리게 보여 준다.
     public static func countItems(_ counts: [String: Int]) -> [CountItem] {
         countOrder.map { CountItem(key: $0.key, label: $0.label, value: counts[$0.key] ?? 0, tone: $0.tone) }
     }
@@ -214,7 +212,7 @@ public enum ResultPresentation {
 
     // MARK: 링과 시간
 
-    /// total이 nil(수집 전)이거나 0이면 채우지 않는다(0으로 나누지 않기 위함).
+    /// total이 nil(수집 전)이거나 0이면 채우지 않는다.
     public static func progressRing(done: Int, total: Int?) -> RingModel {
         guard let total = total else { return RingModel(fraction: nil, center: "\(done)/?", caption: "진행") }
         return RingModel(fraction: total > 0 ? Double(done) / Double(total) : nil,
@@ -281,7 +279,7 @@ public enum ResultPresentation {
 
     /// 다른 환경이 실행 중이어도 ▶는 켜 둔다. 동시 실행 수가 다 찼을 때만 끈다.
     /// 문구 우선순위: 이 환경 실행 중 > 검사 중 > 실행 불가 > 마지막 결과 > 실행 전.
-    /// 실행 불가가 지난 결과보다 앞서는 이유: 지금 누를 수 없는 이유가 먼저 필요하다(지난 결과는 상세에서 볼 수 있다).
+    /// 지금 누를 수 없는 이유를 지난 결과보다 앞세운다. 지난 결과는 상세에서 볼 수 있다.
     public static func row(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool) -> EnvRowModel {
         var row = EnvRowModel(id: env.id, name: env.name, versionText: pythonLabel(check), tone: .idle,
                               statusText: "실행 전", progress: nil, indeterminate: false, progressText: nil,
@@ -361,12 +359,10 @@ public enum ResultPresentation {
         row.progressText = "\(done)/\(total)"
     }
 
-    /// 검사 전이면 "검사 중", 버전을 읽지 못했으면 "Python -".
     static func pythonLabel(_ check: EnvCheck?) -> String {
         check.map { c in c.pythonVersionText.map { "Python \($0)" } ?? "Python -" } ?? "검사 중"
     }
 
-    /// 반복 실행이면 어느 회차인지 알 수 있게 "(2번째)"를 붙인다.
     static func testTitle(nodeid: String, occurrence: Int) -> String {
         occurrence > 1 ? "\(nodeid) (\(occurrence)번째)" : nodeid
     }
@@ -443,7 +439,7 @@ public enum ResultPresentation {
                 sections.append(FailureSection(title: "미완료 이유", message: text, detail: nil))
                 if summaryLine == nil { summaryLine = text }
             }
-            // 실제 실패 위치를 우선한다. 원인은 정의 위치가 아니라 실패 위치에 있다.
+            // 원인은 정의 위치가 아니라 실패 위치에 있다.
             let first = failures.first?.failure
             let location = first?.path != nil
                 ? locationText(path: first?.path, line: first?.line, root: root)
@@ -470,7 +466,7 @@ public enum ResultPresentation {
     /// 잘린 목록 끝의 "N건 더 있음". 숨긴 것이 없으면 nil. 문구가 다른 곳(" 외 N건" 등)은 쓰지 않는다.
     public static func moreText(hidden: Int) -> String? { hidden > 0 ? "\(hidden)건 더 있음" : nil }
 
-    /// xpass가 맨 앞인 이유: 실패할 줄 알았는데 통과한 것이라 표시를 지워야 할 가능성이 가장 크다.
+    /// xpass가 맨 앞이다. 실패할 줄 알았는데 통과해 표시를 지워야 할 가능성이 가장 크다.
     static let attentionStatusOrder = ["xpassed", "xfailed", "skipped"]
 
     /// 판정은 다시 하지 않고 status와 reason만 본다. 엄격한 xpass는 집계기가 "failed"로 주므로 실패 목록에 있다.
@@ -521,7 +517,7 @@ public enum ResultPresentation {
             model.tone = .running
             switch active.phase {
             case .queued:
-                // 아직 띄우지 않았으므로 진행 링은 빈 채로 두고 왜 기다리는지 적는다.
+                // 아직 띄우지 않아 진행 링은 비워 둔다.
                 model.tone = .idle
                 model.notes = ["동시 실행 수가 다 차서 차례를 기다립니다. 앞 실행이 끝나면 자동으로 시작합니다."]
                 return model
@@ -530,7 +526,7 @@ public enum ResultPresentation {
             }
             model.liveStartedAt = active.startedAt
             model.notes = ["건수와 실패 목록은 실행이 끝난 뒤 집계 결과로 보여 줍니다."]
-            if external != nil { model.notes.append("같은 환경에서 터미널 실행도 진행 중입니다. 끝나면 나중에 끝난 쪽이 결과로 보입니다.") }
+            if external != nil { model.notes.append("같은 환경에서 터미널 실행도 진행 중입니다. 나중에 끝난 쪽이 결과로 보입니다.") }
             return model
         }
         if let ext = external {
@@ -570,9 +566,9 @@ public enum ResultPresentation {
                 model.headline = outcome.title
                 model.progressRing = progressRing(done: done, total: total)
                 if termination == .unknown {
-                    model.notes.append("종료 기록 없이 pytest 프로세스가 끝났습니다(강제 종료, 터미널 닫기 등). 판정하지 않았고 건수는 집계하지 않았습니다.")
+                    model.notes.append("종료 기록 없이 pytest가 끝났습니다(강제 종료, 터미널 닫기 등). 판정과 건수 집계는 하지 않았습니다.")
                 } else {
-                    model.notes.append("종료 기록이 없어 판정하지 않았습니다(중지·강제 종료 등). 건수는 집계하지 않았습니다.")
+                    model.notes.append("중지·강제 종료 등으로 종료 기록이 없어 판정과 건수 집계는 하지 않았습니다.")
                 }
             default:
                 model.headline = outcome.title

@@ -4,7 +4,7 @@
 // 사용법 2(여러 환경 동시 실행, [모두 실행]과 같은 startAll):
 //   pmh-run --env <이름>=<python 경로> [--env ...] <프로젝트 폴더>
 //           [--data-dir <폴더>] [--stop-after <초> [--stop-env <이름>]] [--max <동시 실행 수>]
-// 출력의 [화면]·[비교]·[캐릭터]·[알림]·[확인 필요] 줄은 앱 화면과 같은 함수로 만든 값이다. 화면 없이 결과가 어떻게 보일지 확인한다.
+// 출력의 [화면]·[비교]·[캐릭터]·[알림]·[확인 필요] 줄은 앱 화면과 같은 함수로 만든 값이라, 화면 없이 결과를 확인할 수 있다.
 // --data-dir를 줄 때만 실행 이력(history.json)을 불러와 기록하고 [이력 …] 줄을 찍는다(11단계). 한 data-dir에는 한 프로젝트만 쓴다.
 // 기본 폴더를 쓸 때 기록하지 않는 이유: 실행 중인 앱이 메모리 값으로 같은 파일을 덮어쓴다.
 // --map을 주면(사용법 1만) 결과를 찍은 뒤 같은 python으로 프로젝트를 스캔하고, 맵 창과 같은 MapPresentation·MapReplay 값을
@@ -105,7 +105,7 @@ let historyProjectID = UUID(uuidString: "00000000-0000-0000-0000-00000000A11E")!
 
 let paths = dataDir.map { AppPaths(base: URL(fileURLWithPath: $0)) } ?? AppPaths.default
 let done = DispatchSemaphore(value: 0)
-/// 같은 문구를 반복해서 찍지 않기 위함이다.
+/// 같은 문구를 반복해서 찍지 않는다.
 var lastText: [String: String] = [:]
 /// 시작 전 빈 상태 알림으로 "모두 끝남"을 오판하지 않게 한다.
 var armed = false

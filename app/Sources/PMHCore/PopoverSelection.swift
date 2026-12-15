@@ -26,7 +26,7 @@ public struct SelectionMemory: Equatable {
         }
     }
 
-    /// 환경은 그 프로젝트의 기본값으로 돌린다. 다른 프로젝트의 환경 id가 남지 않게 하려는 것이다.
+    /// 환경은 그 프로젝트의 기본값으로 돌려 다른 프로젝트의 환경 id가 남지 않게 한다.
     public mutating func pickProject(_ id: UUID?) { projectID = id; envID = nil; shown = true }
 
     /// 지금 보이는 프로젝트도 함께 고정한다.

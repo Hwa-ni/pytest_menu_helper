@@ -232,7 +232,7 @@ def test_pmh_run_id_uppercase_uuid_is_normalized(tmp_path):
 def test_app_variables_are_not_inherited_by_nested_pytest(tmp_path):
     """앱 변수(PMH_RUN_ID, PMH_ENV_ID)가 테스트 코드와 자식 프로세스에 남지 않는지 본다.
 
-    값이 남으면 테스트 안에서 다시 띄운 pytest가 같은 실행 ID로 같은 파일에 섞어 써서 앱 집계가 틀어진다.
+    남으면 자식 pytest가 같은 실행 ID로 같은 파일에 섞어 써서 집계가 틀어진다.
     """
     (tmp_path / "test_env.py").write_text(
         "import os\n\n"
@@ -350,7 +350,7 @@ def test_session_start_records_pid_invocation_dir_and_prefix(tmp_path):
 def test_nested_pytest_records_parent_run_id(tmp_path):
     """테스트 안에서 다시 띄운 pytest는 바깥 실행 ID를 parent_run_id로 남긴다.
 
-    앱은 이 값이 있는 실행을 터미널 실행으로 보여 주지 않는다. 빠뜨리면 바깥 실행의 테스트가 띄운 pytest가
+    앱은 이 값이 있는 실행을 터미널 실행으로 보이지 않는다. 빠뜨리면 자식 pytest가
     같은 환경의 "외부 실행"으로 보여 결과를 덮어쓴다.
     """
     inner = tmp_path / "inner"

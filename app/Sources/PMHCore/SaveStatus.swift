@@ -3,7 +3,7 @@ import Foundation
 /// 저장 실패 문구를 들고 있다가 다음 저장이 성공하면 지운다. writable이 false면 저장을 시도하지 않는다.
 /// 등록 파일(LoadOutcome.writable)과 실행 이력(HistoryLoadOutcome.writable)에 같은 규칙을 쓴다.
 public struct SaveStatus: Equatable {
-    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 덮어쓰지 않으려는 것이다.
+    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 덮어쓰지 않게 한다.
     public let writable: Bool
     /// 마지막 저장이 실패했을 때의 문구.
     public private(set) var error: String?

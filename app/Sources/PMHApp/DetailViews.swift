@@ -60,7 +60,7 @@ struct RingView: View {
 
 /// TimelineView를 쓰는 이유: 실행 상태 알림은 진행이 바뀔 때만 와서, 긴 테스트 하나가 도는 동안 시간이 멈춰 보인다.
 /// 0.1초 간격인 이유: 1초 간격이면 그리는 시각이 시작 시각과 거의 정수 초만큼 떨어져 소수 자리가 늘 .0으로 보인다.
-/// 팝오버가 닫혀 있으면 그려지지 않아 비용은 열려 있는 동안에만 든다.
+/// 팝오버가 닫혀 있으면 그려지지 않아 비용이 들지 않는다.
 struct ElapsedView: View {
     let text: String
     let startedAt: Date?
@@ -111,7 +111,7 @@ struct SectionView: View {
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             if let detail = section.detail, !detail.isEmpty {
-                // 긴 traceback은 이 상자 안에서만 스크롤한다(최대 220pt). 팝오버 높이를 넘지 않게 하려는 것이다.
+                // 긴 traceback은 이 상자 안에서만 스크롤한다(최대 220pt). 팝오버 높이를 넘지 않게 한다.
                 ScrollView {
                     Text(detail)
                         .font(.system(size: 10.5, design: .monospaced))

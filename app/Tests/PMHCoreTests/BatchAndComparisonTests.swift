@@ -1,4 +1,4 @@
-// 여러 환경 동시 실행과 환경 비교의 화면 값 테스트. 화면(SwiftUI)은 자동으로 확인하지 못해 화면이 그대로 그리는 값을 고정한다.
+// 여러 환경 동시 실행과 환경 비교의 화면 값 테스트. SwiftUI는 자동 확인이 안 되므로 화면이 그리는 값을 고정한다.
 // 실제 실행 경로의 환경 격리는 RunTests.swift의 EnvironmentIsolationTests가 본다.
 
 import Foundation
@@ -71,7 +71,6 @@ private let utc = TimeZone(identifier: "UTC")!
         #expect(model.differingRows.map(\.id) == ["t.py::later#1", "t.py::cut#1", "pkg/test_c.py::x#1", "t.py::only_a#1"])
         #expect(model.sameRows.map(\.id) == ["t.py::same#1"])
         #expect(model.sameSummary == "모두 같음 1건")
-        // 어느 것도 통과 색이 아니다.
         #expect(ComparisonCell.absent.label == "없음" && ComparisonCell.absent.tone == .idle)
         #expect(ComparisonCell.notRun.label == "미실행" && ComparisonCell.notRun.tone == .idle)
         #expect(ComparisonCell.collectionError.label == "수집 오류" && ComparisonCell.collectionError.tone == .failed)

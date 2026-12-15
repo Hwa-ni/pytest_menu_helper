@@ -7,7 +7,7 @@ import os
 import PMHCore
 import SwiftUI
 
-/// AppDelegate가 하나 만든다. 메인 스레드에서만 쓴다.
+/// 메인 스레드에서만 쓴다.
 final class MapWindowController: NSObject, NSWindowDelegate {
     static let log = Logger(subsystem: AppLog.subsystem, category: "map")
 
@@ -23,7 +23,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
     private var scans: [UUID: (path: String, state: MapScanState)] = [:]
     /// 늦게 도착한 이전 스캔 결과가 새 스캔을 덮어쓰지 않게 한다.
     private var scanTokens: [UUID: UUID] = [:]
-    /// 스캔 상태가 바뀔 때마다 올린다. 큰 스캔 값을 0.25초마다 비교하지 않으려고 이 숫자로 대신한다.
+    /// 스캔 상태가 바뀔 때마다 올린다. 큰 스캔 값을 0.25초마다 비교하는 대신 이 숫자를 비교한다.
     private var scanGeneration = 0
     /// 창을 연 뒤 아직 자동 스캔하지 못한 프로젝트. 앱을 막 켜 환경 검사가 끝나기 전이면 검사가 끝날 때 스캔한다.
     private var autoScanPending: Set<UUID> = []

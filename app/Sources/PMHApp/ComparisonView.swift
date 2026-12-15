@@ -34,7 +34,6 @@ struct ComparisonView: View {
         }
     }
 
-    /// 늘 가로 스크롤 안에 둔다. 열이 3개뿐이어도 글자 길이에 따라 셋째 열이 잘릴 수 있다.
     private var table: some View {
         ScrollView(.horizontal, showsIndicators: true) { grid.padding(.bottom, 6) }
     }

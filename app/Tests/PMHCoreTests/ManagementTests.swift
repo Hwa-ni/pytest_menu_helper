@@ -1,4 +1,4 @@
-// 팝오버 관리 동작의 순수 로직 테스트. 화면(SwiftUI)과 선택 창은 자동으로 확인하지 못해 화면이 그대로 쓰는 판단을 고정한다.
+// 팝오버 관리 동작의 순수 로직 테스트. SwiftUI와 선택 창은 자동 확인이 안 되므로 화면이 쓰는 판단을 고정한다.
 
 import Foundation
 import Testing
@@ -116,7 +116,7 @@ private func candidates() -> [PythonCandidate] {
         #expect(form.name == "pmh-3.13")
         form.editName("내 환경")
         form.choose(.candidate(0))
-        #expect(form.name == "내 환경") // 사용자가 고친 이름은 유지
+        #expect(form.name == "내 환경")
         // 이름을 지우면 다시 자동 이름을 받는다.
         form.editName("")
         form.choose(.candidate(1))

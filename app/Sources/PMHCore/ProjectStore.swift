@@ -4,7 +4,7 @@ public struct LoadOutcome: Equatable {
     public var registry: Registry
     /// 정상이면 nil.
     public var warning: String?
-    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 빈 목록으로 덮어쓰지 않으려는 것이다.
+    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 빈 목록으로 덮어쓰지 않게 한다.
     public var writable: Bool
 }
 

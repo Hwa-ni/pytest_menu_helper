@@ -1,6 +1,6 @@
 // Python 쪽(집계기, 스캐너)과 맞물리는 약속을 같은 fixture로 확인한다.
 // fixture는 tests/fixtures/에 있고 Python 테스트(tests/test_contracts.py)가 실제 출력과 맞춘다.
-// 값이 어긋나면 양쪽 테스트 중 한쪽이 먼저 깨지므로, fixture를 고칠 때 Swift 쪽 코드도 함께 본다.
+// fixture를 고칠 때는 Swift 쪽도 함께 본다.
 
 import Foundation
 import Testing

@@ -19,7 +19,7 @@ enum Mascot {
     }
 }
 
-/// 보조 설명 한 줄(회색 작은 글씨). selectable이면 글씨를 선택·복사할 수 있다.
+/// 보조 설명(회색 작은 글씨). selectable이면 선택·복사할 수 있다.
 struct NoteText: View {
     let text: String
     var selectable = false

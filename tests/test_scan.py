@@ -593,7 +593,7 @@ def test_fifo_named_py_is_unreadable_and_does_not_hang(tmp_path):
     write(tmp_path, "ok.py", "def f(): pass\n")
     os.mkfifo(tmp_path / "pipe.py")
 
-    # 열어 버리면 영원히 막히므로, 회귀하면 멈추지 않고 시간 초과로 실패하게 자식 프로세스로 돌린다.
+    # 열면 영원히 막힌다. 회귀해도 테스트가 멈추지 않고 시간 초과로 실패하도록 자식 프로세스로 돌린다.
     try:
         completed = run_scanner(SCAN_PY, tmp_path, cwd="/", timeout=15)
     except subprocess.TimeoutExpired:

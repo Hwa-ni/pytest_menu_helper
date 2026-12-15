@@ -19,7 +19,7 @@ public enum ComparisonCell: Equatable {
     case other(String)
 
     /// status 문자열과 칸의 대응표. init(status:)와 countEntry가 함께 쓴다.
-    /// not_run은 건수 표의 키일 뿐 집계기가 테스트 status로 내지 않으므로 init(status:)에서는 제외한다(.other로 남는다).
+    /// not_run은 건수 표의 키일 뿐 테스트 status로 오지 않아 init(status:)에서는 .other로 둔다.
     private static let keyed: [(key: String, cell: ComparisonCell)] = [
         ("passed", .passed), ("failed", .failed), ("error", .error), ("skipped", .skipped),
         ("xfailed", .xfailed), ("xpassed", .xpassed), ("incomplete", .incomplete), ("not_run", .notRun),
@@ -49,7 +49,6 @@ public enum ComparisonCell: Equatable {
         }
     }
 
-    /// 수집 오류는 빨강, 없음은 중립, 모르는 값은 주의. 나머지는 건수 표의 색이다.
     public var tone: StatusTone {
         switch self {
         case .absent: return .idle
@@ -220,7 +219,7 @@ public enum EnvComparison {
     }
 
     /// 모르는 값(nil)을 "인수 없음"([])으로 보지 않는다. 그러면 -k로 돌린 옛 실행을 같은 조건이라고 잘못 말한다.
-    /// 그렇다고 경고를 띄우면 조건이 같아도 늘 떠서 따로 안내만 한다.
+    /// 경고 대신 안내만 한다. 경고로 띄우면 조건이 같아도 늘 뜬다.
     static func argsDifference(_ args: [[String]?], names: [String]) -> (differ: Bool, unknownNote: String?) {
         let known = args.compactMap { $0 }
         let differ = Set(known).count > 1

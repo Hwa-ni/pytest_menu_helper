@@ -38,21 +38,21 @@ public struct UnmatchedCase: Equatable {
 }
 
 public struct MapMatch: Equatable {
-    /// 노드 id → 실행 순서, 미실행은 뒤.
+    /// 노드 id별 사례. 실행 순서, 미실행은 뒤.
     public var nodeCases: [String: [ObservedCase]] = [:]
-    /// 사례 id → 맞춘 방법.
+    /// 사례 id별 맞춘 방법.
     public var methods: [String: MatchMethod] = [:]
-    /// 사례 id → 노드 id.
+    /// 사례 id별 노드 id.
     public var caseNode: [String: String] = [:]
     /// 실행 순서, 미실행은 뒤.
     public var unmatched: [UnmatchedCase] = []
-    /// 상대 경로 → 메시지.
+    /// 상대 경로별 메시지.
     public var fileCollectionErrors: [String: [String]] = [:]
     /// 스캔한 파일에 붙이지 못한 수집 오류(경로 또는 nodeid · 메시지).
     public var looseCollectionErrors: [String] = []
     /// 실행한 것만, 실행 순서. 맞추지 못한 테스트도 들어 있다(실행된 것은 사실이다).
     public var runOrder: [ObservedCase] = []
-    /// 사례 id → nodeid의 파일을 스캔 루트 기준으로 바꾼 상대 경로. 루트 밖이면 키가 없다.
+    /// 사례 id별, nodeid의 파일을 스캔 루트 기준으로 바꾼 상대 경로. 루트 밖이면 키가 없다.
     /// 다른 파일이 import한 클래스가 다시 수집되면 이 값이 맞춘 노드의 파일과 다르다.
     public var caseFiles: [String: String] = [:]
 }
@@ -278,13 +278,13 @@ public struct ProjectMapModel: Equatable {
 
 public enum MapPresentation {
     public static let titlePrefix = "프로젝트 맵"
-    public static let bannerText = "이 맵은 파일·정의를 스캔한 결과(정적)와 한 실행에서 관측한 테스트 결과를 겹쳐 보입니다. 들여쓰기는 정의가 들어 있는 위치일 뿐이고, 실제 함수 호출 경로가 아닙니다."
+    public static let bannerText = "스캔한 파일·정의(정적)에 한 실행의 테스트 결과를 겹쳐 보입니다. 들여쓰기는 정의 위치이며 실제 함수 호출 경로가 아닙니다."
     public static let legendText = "회색 = 코드를 실행하지 않고 읽은 정의 · 색 = 이 실행에서 관측한 결과"
     public static let staticColumnTitle = "정적 정의(스캔)"
     public static let observedColumnTitle = "관측한 실행"
     public static let notScannedText = "아직 스캔하지 않았습니다. [스캔]을 누르면 파일을 읽기만 하고 실행하지 않습니다."
-    public static let noResultText = "이 환경은 이번 앱 실행 중 끝난 결과가 없습니다. 팝오버에서 ▶로 실행하면 결과가 겹쳐 보입니다."
-    public static let noEnvironmentText = "이 프로젝트에 등록한 환경이 없습니다. 팝오버에서 환경을 추가하면 스캔하고 결과를 겹칠 수 있습니다."
+    public static let noResultText = "앱을 켠 뒤 이 환경에서 끝난 결과가 없습니다. 팝오버에서 ▶로 실행하면 결과가 겹쳐 보입니다."
+    public static let noEnvironmentText = "이 프로젝트에 등록한 환경이 없습니다. 팝오버의 \"+ 환경 추가\"로 환경을 추가하면 스캔할 수 있습니다."
     public static let notCollectedText = "테스트로 보이지만 이 실행에서 수집되지 않음"
     public static let replayHelp = "고른 실행의 테스트를 실행된 순서대로 캐릭터가 하나씩 보여 줍니다(호출 경로 아님)."
     public static let replayBlockedRunning = "실행 중에는 재생할 수 없습니다."
@@ -451,7 +451,7 @@ public enum MapPresentation {
         }
     }
 
-    /// 데코레이터는 끝 이름만, "@"를 붙여 코드로 읽히게 한다(pytest.mark.skip → @skip). 붙이지 않으면 skip이 판정처럼 보인다.
+    /// 데코레이터는 끝 이름만, "@"를 붙여 코드로 읽히게 한다(pytest.mark.skip은 @skip). 붙이지 않으면 skip이 판정처럼 보인다.
     static func staticTags(_ node: ScanNode) -> [String] {
         var tags = node.isAsync ? ["async"] : []
         tags += node.decorators.map { "@" + ($0.split(separator: ".").last.map(String.init) ?? $0) }
@@ -491,7 +491,7 @@ public enum MapPresentation {
         return ObservedChip(id: c.id, text: text, tone: c.cell.tone, help: chipHelp(c, method: method))
     }
 
-    /// "test_d@5" → "test_d". 이름 자체에 "@"가 있을 수 없어(파이썬 식별자) 끝의 "@숫자"만 뗀다.
+    /// "test_d@5"는 "test_d". 이름 자체에 "@"가 있을 수 없어(파이썬 식별자) 끝의 "@숫자"만 뗀다.
     static func stripLineSuffix(_ name: String) -> String {
         guard let at = name.lastIndex(of: "@") else { return name }
         let digits = name[name.index(after: at)...]

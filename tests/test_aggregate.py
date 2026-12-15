@@ -220,7 +220,7 @@ def test_maxfail_two_counts_error_and_keeps_not_run(tmp_path):
     """--maxfail=2에서 실패 1건과 setup 오류 1건으로 멈춘 실제 실행을 본다.
 
     pytest는 오류도 maxfail에 세므로 두 번째 문제(오류)에서 멈춘다. 실패·오류가 섞여도
-    completed/failed이고, 남은 두 테스트는 수집 순서대로 not_run에 담겨야 한다.
+    completed/failed이고, 남은 두 테스트는 수집 순서대로 not_run에 담긴다.
     """
     result, events = run_case(tmp_path, MAXFAIL_SOURCE, '--maxfail=2')
     assert result.returncode == 1
@@ -235,9 +235,8 @@ def test_maxfail_two_counts_error_and_keeps_not_run(tmp_path):
 def test_not_run_without_failures_stays_incomplete(tmp_path):
     """실패·오류 없이 미실행만 남은 실행은 여전히 미완료여야 한다.
 
-    실제 -x 실행에서 실패한 테스트의 이벤트를 지워, "종료 코드 1인데 결과에 실패가 없고
-    미실행만 있는" 기록(중간 기록 누락과 같은 모양)을 만든다. 실패로 멈췄다는 근거가 없으므로
-    조기 종료 규칙이 적용되면 안 된다.
+    실제 -x 실행에서 실패한 테스트의 이벤트를 지워 "종료 코드 1인데 실패 없이 미실행만 있는"
+    기록(중간 누락과 같은 모양)을 만든다. 실패로 멈췄다는 근거가 없으므로 조기 종료 규칙이 적용되면 안 된다.
     """
     _, events = run_case(tmp_path, 'def test_fail(): assert False\ndef test_other(): pass\n', '-x')
     without_failure = [e for e in events if e.get('nodeid') != 'test_sample.py::test_fail']
@@ -250,7 +249,7 @@ def test_partial_phases_with_failure_stay_incomplete(tmp_path):
     """실패가 있어도 일부 단계만 보고된 테스트가 섞이면 미완료로 둔다.
 
     실제 --maxfail=2 실행에서 setup 오류 테스트의 teardown만 지워 counts.incomplete를 1로 만든다.
-    판정이 확정되지 않은 테스트가 있으므로 실패로 끝났다고 단정하지 않는다.
+    판정이 확정되지 않은 테스트가 있어 실패로 단정하지 않는다.
     """
     _, events = run_case(tmp_path, MAXFAIL_SOURCE, '--maxfail=2')
     cut = [e for e in events
@@ -364,9 +363,9 @@ def reasons_by_name(summary):
 def test_reason_for_skip_and_xfail_from_real_run(tmp_path):
     """마커 skip, 실행 중 skip, skipif, xfail, 실행 중 xfail, 비엄격 xpass의 이유가 실제 pytest 실행에서 나온다.
 
-    실행 중 pytest.xfail()의 wasxfail은 pytest 8.3.5에서 "reason: 이유"로 오고 8.4 이상은 이유만 오므로,
-    버전과 상관없이 같은 값이 나오는지(접두어를 떼는지)도 여기서 함께 본다.
-    strict xpass는 status가 failed라서 이유가 null이어야 한다.
+    실행 중 pytest.xfail()의 wasxfail은 8.3.5에서 "reason: 이유", 8.4 이상은 이유만 오므로
+    접두어를 떼서 버전과 상관없이 같은 값이 나오는지도 본다.
+    strict xpass는 status가 failed라 이유가 null이다.
     """
     result, events = run_case(tmp_path, '''import pytest
 

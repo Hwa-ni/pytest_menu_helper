@@ -337,7 +337,7 @@ private final class WatchFixture {
         #expect(outcome.title == "미완료 · 프로세스 종료됨(종료 코드 모름) · 1/3 끝남")
         #expect(ResultPresentation.outcomeStatus(outcome) == ("미완료", .attention))
         let d = ResultPresentation.detail(envID: "e", active: nil, outcome: outcome, elapsed: nil, blockedReason: nil, source: .terminal)
-        #expect(d.notes.contains { $0.contains("종료 기록 없이 pytest 프로세스가 끝났습니다") })
+        #expect(d.notes.contains { $0.contains("종료 기록 없이 pytest가 끝났습니다") })
     }
 
     @Test func noticeForUnregisteredEnvironmentDisappearsOnceRegistered() {

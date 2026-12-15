@@ -137,9 +137,9 @@ struct EnvironmentFormView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("환경 추가").font(.system(size: 12, weight: .semibold))
-            NoteText("사용할 Python을 고르세요. 앱은 선택한 Python으로 정보를 읽기만 하고 환경을 바꾸지 않습니다.")
+            NoteText("사용할 Python을 고르세요. 정보를 읽기만 하고 환경은 바꾸지 않습니다.")
             if form.candidates.isEmpty && form.customPath == nil {
-                Text("자동으로 찾은 후보가 없습니다(프로젝트 .venv, ~/.venvs). \"다른 파일 선택...\"으로 고르세요.")
+                Text("자동으로 찾은 Python이 없습니다(프로젝트 .venv, ~/.venvs). \"다른 파일 선택...\"으로 고르세요.")
                     .font(.caption).fixedSize(horizontal: false, vertical: true)
             } else {
                 Picker("Python", selection: Binding(get: { form.choice }, set: { model.chooseFormPython($0) })) {
@@ -153,7 +153,7 @@ struct EnvironmentFormView: View {
                 .labelsHidden()
             }
             Button("다른 파일 선택...") { model.onChoosePythonFile() }
-                .help("Python 실행 파일을 직접 고릅니다(기본 폴더 ~/.venvs). 창이 닫히면 이 폼이 다시 열립니다.")
+                .help("Python 실행 파일을 직접 고릅니다(시작 폴더 ~/.venvs).")
             TextField("환경 이름", text: Binding(get: { model.form?.name ?? "" }, set: { model.editFormName($0) }))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { model.submitForm() }

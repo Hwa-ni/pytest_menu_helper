@@ -1,5 +1,4 @@
-// 11단계 실행 이력: 저장, 기록, 비교 기준, 새 실패·회복 전환, 화면 값. 화면(SwiftUI)은 자동으로 확인하지 못해
-// 화면이 그대로 그리는 HistorySectionModel 값을 고정한다.
+// 11단계 실행 이력: 저장, 기록, 비교 기준, 새 실패·회복 전환, 화면 값. 화면은 HistorySectionModel 값으로 고정한다.
 
 import Foundation
 import Testing
@@ -512,7 +511,7 @@ private func tempFile() -> URL { tempDir().appendingPathComponent("history.json"
         let model = section([])
         #expect(model.emptyText == HistoryPresentation.emptyText)
         #expect(model.latestText == nil && model.scopeText == nil && model.recent.isEmpty)
-        #expect(HistoryPresentation.emptyText == "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 앱을 다시 시작해도 유지됩니다.")
+        #expect(HistoryPresentation.emptyText == "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 종료해도 유지됩니다.")
     }
 
     @Test func notSavingSessionDoesNotPromisePersistence() {

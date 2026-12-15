@@ -1,10 +1,10 @@
-// 팝오버 화면 값(ResultPresentation)과 RunSummary 디코드 테스트. 화면(SwiftUI)은 자동으로 확인하지 못해 화면이 그대로 그리는 값을 고정한다.
+// 팝오버 화면 값(ResultPresentation)과 RunSummary 디코드 테스트. SwiftUI는 자동 확인이 안 되므로 화면이 그리는 값을 고정한다.
 
 import Foundation
 import Testing
 @testable import PMHCore
 
-/// 실제 집계기 출력에서 필드 이름과 null 위치를 그대로 옮겼다. 디코드하지 않는 필드도 남겨 모르는 키를 무시하는지 본다.
+/// 실제 집계기 출력과 같은 필드 이름·null 위치. 디코드하지 않는 필드도 남겨 모르는 키를 무시하는지 본다.
 private let realisticJSON = """
 {"state":"completed","verdict":"failed","run_id":"r1","project_root":"/w/proj",
  "env":{"id":"e","python_version":"3.13.18"},"exit_code":1,

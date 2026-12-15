@@ -10,7 +10,7 @@ import SwiftUI
 final class PopoverViewModel: ObservableObject {
     /// 같은 값이면 다시 넣지 않는다. 같은 값을 넣어도 @Published는 다시 그리기를 알린다.
     @Published private(set) var state = PopoverState.empty
-    /// "환경 id|항목 id"로 기억한다(새로 열어도 유지). 환경을 바꿨을 때 다른 환경의 같은 id 항목이 펼쳐지지 않게 하려는 것이다.
+    /// "환경 id|항목 id"로 기억한다(새로 열어도 유지). 환경을 바꿨을 때 다른 환경의 같은 id 항목이 펼쳐지지 않게 한다.
     @Published private(set) var expandedFailures: Set<String> = []
     /// nil이면 "+ 환경 추가" 버튼만 보인다.
     @Published private(set) var form: EnvironmentFormState?
@@ -99,8 +99,8 @@ final class PopoverViewModel: ObservableObject {
         form = nil
         removalTarget = nil
         if comparisonSameExpanded { comparisonSameExpanded = false }
-        // expandedFailures는 지우지 않는다. 위치를 누르면 팝오버가 닫히므로, 다시 열었을 때 펼친 실패를 이어 볼 수 있어야 한다.
-        // 실패 안내는 지우고 주의 문구는 남긴다. 위치를 누르면 팝오버가 닫히므로, 남기지 않으면 주의를 볼 수 없다.
+        // 위치를 누르면 팝오버가 닫히므로 expandedFailures와 주의 문구는 남겨 다시 열었을 때 이어 볼 수 있게 하고,
+        // 실패 안내만 지운다.
         let failedKeys = openFeedback.filter { $0.value.isFailure }.keys
         if !failedKeys.isEmpty {
             openFeedback = openFeedback.filter { !$0.value.isFailure }

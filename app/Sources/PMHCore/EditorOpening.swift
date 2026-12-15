@@ -36,7 +36,7 @@ public struct VSCodeAdapter: EditorAdapter {
     public var displayName: String { "VS Code" }
     public var bundleIdentifier: String { "com.microsoft.VSCode" }
 
-    // urlPathAllowed에서 ":"를 뺀다. VS Code가 주소를 해석하면 다시 ":"가 되므로 동작은 같다(해가 없을 뿐 보호 효과는 없다).
+    // urlPathAllowed에서 ":"를 뺀다. VS Code가 다시 ":"로 풀어 동작은 같다(보호 효과는 없다).
     // 공백·"#"·"?"·"%"와 한글은 기본 규칙대로 인코딩되어 원래 경로로 복원된다.
     private static let pathAllowed: CharacterSet = {
         var set = CharacterSet.urlPathAllowed
@@ -110,7 +110,6 @@ public enum EditorOpener {
         "\(adapter.displayName)를 열지 못했습니다."
     }
 
-    /// 줄 번호는 실행 당시 기준이라 어긋났을 수 있다.
     public static let modifiedNotice = "실행이 끝난 뒤 파일이 수정되었습니다. 줄 번호가 달라졌을 수 있습니다."
 
     /// finishedAt은 앱이 결과를 정한 시각이라 실제 pytest 종료보다 조금 늦다. 그 사이의 수정은 놓친다.

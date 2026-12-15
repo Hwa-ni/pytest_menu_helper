@@ -12,7 +12,7 @@ public enum RecordKind: String, Codable, Equatable {
     case launchFailed = "launch_failed"
 }
 
-/// 실패 메시지와 traceback은 담지 않는다. 파일 크기를 줄이려는 것이다.
+/// 파일 크기를 줄이려고 실패 메시지와 traceback은 담지 않는다.
 public struct RecordedTest: Codable, Equatable {
     public var nodeid: String
     public var occurrence: Int
@@ -87,7 +87,7 @@ public struct RunHistory: Codable, Equatable {
     public func recording(registry: Registry, snapshot: RunSnapshot, now: Date = Date(),
                           keep: Int = RunHistory.keepPerEnvironment) -> (history: RunHistory, added: [RunRecord]) {
         var known = Set(runs.map(\.runID))
-        // 등록 환경 확인은 새 실행 ID가 있을 때만 한다. 색인 만들기를 매 갱신마다 하지 않으려는 것이다.
+        // 색인은 새 실행 ID가 있을 때만 만든다.
         let fresh = snapshot.results.keys.filter { envID in
             snapshot.runIDs[envID].map { !known.contains($0) } ?? false
         }
@@ -146,7 +146,7 @@ public struct HistoryLoadOutcome: Equatable {
     public var history: RunHistory
     /// 정상이면 nil.
     public var warning: String?
-    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 덮어쓰지 않으려는 것이다.
+    /// false면 저장하지 않는다. 읽지 못한 원본이나 더 새로운 버전을 덮어쓰지 않게 한다.
     public var writable: Bool
 }
 

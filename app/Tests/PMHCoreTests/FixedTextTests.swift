@@ -16,11 +16,11 @@ import Testing
         let old = Interpreter.interpret(report: report([3, 8, 1], plugin: "0.1.0"), pythonPath: "/p", repoPath: nil)
         #expect(old.issues.map(\.message) == [
             "Python 3.8.1은 지원하지 않습니다. 3.9 이상이 필요합니다.",
-            "플러그인 업데이트가 필요합니다 (설치됨 0.1.0). 앱이 정한 실행 ID(PMH_RUN_ID)는 0.2.0 이상에서 지원합니다.",
+            "플러그인 업데이트가 필요합니다(설치됨 0.1.0). 앱에서 실행하려면 0.2.0 이상이어야 합니다.",
         ])
         let noTerminal = Interpreter.interpret(report: report([3, 12, 0], plugin: "0.2.5"), pythonPath: "/p", repoPath: nil)
         #expect(noTerminal.issues.map(\.message) == [
-            "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 0.3.0 이상이 필요합니다(설치됨 0.2.5). 앱에서 실행하는 데는 문제없습니다.",
+            "다른 터미널의 pytest를 정확히 감지하려면 플러그인 0.3.0 이상이 필요합니다(설치됨 0.2.5). 앱 실행은 문제없습니다.",
         ])
         #expect(Interpreter.versionText([3, 9]) == "3.9")
         #expect(Interpreter.versionText([0, 2, 0]) == "0.2.0")

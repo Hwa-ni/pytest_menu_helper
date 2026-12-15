@@ -1,4 +1,4 @@
-"""플러그인을 -p로 직접 불러 pytest 프로세스를 돌리는 테스트들이 같이 쓰는 환경 구성과 실행기."""
+"""플러그인을 -p로 불러 pytest 프로세스를 돌리는 테스트들이 같이 쓰는 환경 구성과 실행기."""
 
 import json
 import os
@@ -12,12 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def plugin_env(project, *, extra_env=None, drop_env=(), isolate_events=True):
     """플러그인이 설치되지 않은 환경에서 -p로 불러 쓰기 위한 환경변수를 만든다.
 
-    매개변수 drop_env: 기본으로 넣는 변수 중 지울 이름들. 공통 설정 파일(config.json) 확인처럼
-    PYTEST_MENU_EVENTS_DIR이 없어야 하는 테스트가 쓴다.
+    drop_env: 기본으로 넣는 변수 중 지울 이름. config.json 확인처럼 PYTEST_MENU_EVENTS_DIR이 없어야 하는 테스트가 쓴다.
     """
     env = os.environ.copy()
-    # 이 테스트 자체를 플러그인이 설치된 환경에서 돌리면 바깥 pytest가 아래 변수들을 넣는다.
-    # 지우지 않으면 안쪽 실행이 모두 "중첩 실행"(parent_run_id)이거나 비활성·다른 환경 id로 기록된다.
+    # 플러그인이 설치된 환경에서 이 테스트를 돌리면 바깥 pytest가 아래 변수를 넣는다.
+    # 안 지우면 안쪽 실행이 중첩 실행(parent_run_id)이거나 비활성·다른 환경 id로 기록된다.
     for name in ("PMH_PARENT_RUN_ID", "PYTEST_MENU_DISABLE", "PMH_ENV_ID", "PMH_RUN_ID"):
         env.pop(name, None)
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"

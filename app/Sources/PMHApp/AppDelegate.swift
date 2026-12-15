@@ -1,10 +1,9 @@
 // 메뉴 막대 앱의 본체. 아이콘, 팝오버, 캐릭터, 알림, 등록 파일, 환경 검사, pytest 실행을 잇는다.
-// 아이콘 왼쪽 클릭은 팝오버, 오른쪽 클릭(또는 control+클릭)은 "종료" 하나만 있는 메뉴다. 다른 동작은 모두 팝오버에 있다.
+// 아이콘 왼쪽 클릭은 팝오버, 오른쪽 클릭(또는 control+클릭)은 "종료" 하나만 있는 메뉴다.
 // 실행 중인 환경과 그 프로젝트는 제거할 수 없다. 제거하면 그 행(■)이 사라지고 실행이 끝날 때까지 다른 ▶도 꺼진 채 남는다.
-// 화면에서 막고 동작 함수에서도 한 번 더 막는다.
-// 앱 실행 상태와 터미널 실행 상태를 RunSnapshot.merged로 합쳐 팝오버·캐릭터·알림에 같이 넘긴다.
-// 그래야 앱 ▶ 실행과 터미널 실행이 같은 규칙을 따른다.
-// 화면 자동화가 없어서 터미널 실행 감지와 캐릭터 포즈는 시스템 로그(category external, character)로 검증한다.
+// 화면과 동작 함수 양쪽에서 막는다.
+// 앱 실행과 터미널 실행 상태는 RunSnapshot.merged로 합쳐 팝오버·캐릭터·알림에 같이 넘겨, 두 실행이 같은 규칙을 따른다.
+// 화면 자동화가 없어 터미널 실행 감지와 캐릭터 포즈는 시스템 로그(category external, character)로 검증한다.
 
 import AppKit
 import os
@@ -29,19 +28,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var checks: [String: EnvCheck] = [:] // 없으면 검사 중
     /// 여기서 메인 런루프의 common 모드로 다시 넘긴다(runStateArrived 참고).
     private let notifyQueue = DispatchQueue(label: "pmh.menu-notify")
-    /// 설정 파일을 쓸 수 없을 때의 안내도 함께 든다. 앱 시작 때 한 번만 읽어서 설정을 바꾸면 앱을 다시 시작해야 한다.
+    /// 설정 파일을 쓸 수 없을 때의 안내도 든다. 시작 때 한 번만 읽으므로 설정을 바꾸면 앱을 다시 시작해야 한다.
     private let resolvedPaths = AppPaths.resolve(base: AppPaths.defaultBase)
     private lazy var controller = RunController(paths: resolvedPaths.paths, notifyQueue: notifyQueue) { [weak self] snapshot in
         self?.runStateArrived(snapshot)
     }
-    /// 앱이 시작한 실행 ID는 컨트롤러에 물어 제외한다. 같은 실행이 두 번 보이지 않게 하려는 것이다.
+    /// 앱이 시작한 실행은 제외해 같은 실행이 두 번 보이지 않게 한다.
     private lazy var watcher = ExternalRunWatcher(
         eventsDir: resolvedPaths.paths.eventsDir,
         isAppRun: { [weak self] runID in self?.controller.isAppRun(runID) ?? false },
         notifyQueue: notifyQueue,
         onChange: { [weak self] snapshot in self?.externalStateArrived(snapshot) },
         onLog: { message in AppDelegate.log.notice("\(message, privacy: .public)") })
-    /// 개인 정보 가림을 끈다(.public). 경로·실행 ID를 검증에 그대로 봐야 한다(로컬 기기 로그).
+    /// 개인 정보 가림을 끈다(.public). 경로·실행 ID를 검증에서 그대로 봐야 한다(로그는 이 기기에만 남는다).
     static let log = Logger(subsystem: AppLog.subsystem, category: "external")
     private var runSnapshot = RunSnapshot()
     private var externalSnapshot = ExternalSnapshot()
@@ -69,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = menuBarImage()
         statusItem.button?.toolTip = "pytest Menu Helper"
-        // 두 클릭을 이 동작으로 받아 statusItemClicked에서 나눈다. sendAction(on:)을 빼면 왼쪽 버튼만 받아 종료 메뉴를 열 수 없다.
+        // 두 클릭을 이 동작으로 받아 statusItemClicked에서 나눈다. sendAction(on:)을 빼면 왼쪽 클릭만 받아 종료 메뉴를 열 수 없다.
         statusItem.button?.target = self
         statusItem.button?.action = #selector(statusItemClicked(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -168,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func pushPopoverState() {
         let merged = runSnapshot.merged(external: externalSnapshot)
         // 화면·알림보다 먼저 기록해야 방금 끝난 실행의 비교가 같은 갱신에 보인다.
-        // 기록하는 곳은 여기 하나다. 중복은 이력 안의 run_id로 막아 재시작 뒤에도 유지된다.
+        // 기록은 여기서만 하고, 중복은 이력 안의 run_id로 막는다(재시작 뒤에도 유지).
         let recorded = historyKeeper.record(registry: registry, snapshot: merged)
         if !recorded.isEmpty { logHistory(recorded) }
         popoverModel.update(registry: registry, checks: checks, snapshot: merged,
@@ -332,7 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: 실행
 
-    /// 화면에서 버튼을 꺼 두지만, 화면 갱신 전에 눌렸을 때를 대비해 실행 가능 여부를 여기서도 확인한다.
+    /// 화면 갱신 전에 눌릴 수 있어 실행 가능 여부를 여기서도 확인한다.
     /// 두 번 눌리거나 상한이 찼으면 컨트롤러가 거절하고 소리로만 알린다.
     private func runPytest(envID: String) {
         guard let project = registry.project(containing: envID), let env = project.environment(id: envID) else { return }
@@ -381,8 +380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: 검사
 
-    /// 시작하면 결과를 지워 "검사 중"으로 보인다. 완료는 DispatchQueue.main으로 오는데, 메인 큐는 common 모드에서
-    /// 처리되어 팝오버 안 메뉴나 선택 창이 떠 있어도 바로 반영된다(MainRunLoop.swift와 같은 전제).
+    /// 시작하면 결과를 지워 "검사 중"으로 보인다. 완료는 DispatchQueue.main으로 오며, common 모드에서 처리되어
+    /// 팝오버 메뉴나 선택 창이 떠 있어도 바로 반영된다(MainRunLoop.swift와 같은 전제).
     private func recheck(_ env: PMHEnvironment) {
         checks[env.id] = nil
         checker.checkAsync(pythonPath: env.pythonPath) { [weak self] result in
@@ -416,7 +415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self = self else { return }
             let panel = NSOpenPanel()
             panel.title = "프로젝트 폴더 선택"
-            panel.message = "pytest를 사용할 프로젝트 폴더를 고르세요. 폴더는 검사만 하며 테스트를 실행하지 않습니다."
+            panel.message = "프로젝트 폴더를 고르세요. 폴더는 검사만 하고 테스트는 실행하지 않습니다."
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
@@ -461,17 +460,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return added.environment.id
     }
 
-    /// 화면용 runSnapshot이 아니라 컨트롤러의 현재 상태를 읽는다. 알림이 메인에 닿기 전에 시작된 실행도 놓치지 않기 위함이다.
+    /// 화면용 runSnapshot이 아니라 컨트롤러의 현재 상태를 읽어, 알림이 메인에 닿기 전에 시작된 실행도 놓치지 않는다.
     private var activeEnvIDs: Set<String> { controller.snapshot.runningEnvIDs }
 
-    /// 실행 중이면 아무것도 하지 않는다. 화면에서 꺼 두지만 갱신 전에 눌렸을 때(방금 실행 시작)를 대비한다.
+    /// 실행 중이면 아무것도 하지 않는다. 화면 갱신 전에 눌릴 수 있어(방금 실행 시작) 여기서도 막는다.
     private func removeProject(_ id: UUID) {
         applyRemoval(RegistryEditor.removeProject(id, from: registry, activeEnvIDs: activeEnvIDs))
     }
 
     /// 실행 중이면 아무것도 하지 않는다.
     private func removeEnvironment(_ envID: String, from projectID: UUID) {
-        // 화면이 갱신되기 전에 눌렸을 때를 대비해 에디터가 한 번 더 막는다.
+        // 화면 갱신 전에 눌릴 수 있어 에디터가 한 번 더 막는다.
         applyRemoval(RegistryEditor.removeEnvironment(envID, from: projectID, in: registry, activeEnvIDs: activeEnvIDs))
     }
 

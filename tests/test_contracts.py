@@ -79,7 +79,7 @@ def test_aggregate_vocab_fixture_matches_what_aggregate_produces():
 
 def test_default_env_id_is_sha256_prefix_hash_fixed_vector():
     """Swift ExternalMatching.defaultEnvID와 같은 고정값. 해시 방식이 바뀌면 앱의 환경 연결이 끊긴다."""
-    # ExternalRunTests.swift의 예시 prefix(점검 규칙상 경로 문자열을 통째로 쓰지 않고 조립한다).
+    # ExternalRunTests.swift의 예시 prefix. 점검 규칙상 경로 문자열을 통째로 쓰지 않고 조립한다.
     prefix = "/".join(["", "Users", "me", ".venvs", "a"])
     assert hashlib.sha256(prefix.encode()).hexdigest()[:12] == "19162d683eb2"
     env = _environment(None)
@@ -88,8 +88,7 @@ def test_default_env_id_is_sha256_prefix_hash_fixed_vector():
 
 
 def test_map_demo_scan_matches_golden(tmp_path):
-    # 저장소의 map_demo에는 로컬 실행이 남긴 __pycache__·.pytest_cache(git 추적 밖)가 있을 수 있어
-    # 제외 폴더 목록이 달라진다. 캐시를 뺀 복사본을 스캔한다.
+    # 로컬 실행이 남긴 __pycache__·.pytest_cache가 있으면 제외 폴더 목록이 달라지므로 캐시를 뺀 복사본을 스캔한다.
     copy = tmp_path / "map_demo"
     shutil.copytree(MAP_DEMO, copy, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
     assert normalized_scan(scan(copy)) == load("map_demo_scan.json")
