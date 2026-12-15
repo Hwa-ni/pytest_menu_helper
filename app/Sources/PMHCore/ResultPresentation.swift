@@ -637,9 +637,9 @@ public enum ResultPresentation {
         let liveEnv = DefaultSelection.liveEnvID(snapshot)
         let allEnvs = registry.projects.flatMap(\.environments)
         let lastFinished = DefaultSelection.lastFinishedEnvID(in: allEnvs, snapshot)
-        let project = registry.projects.first { $0.id == preferredProjectID }
-            ?? registry.projects.first { p in p.environments.contains { $0.id == liveEnv } }
-            ?? registry.projects.first { p in p.environments.contains { $0.id == lastFinished } }
+        let project = registry.project(id: preferredProjectID)
+            ?? registry.project(containing: liveEnv)
+            ?? registry.project(containing: lastFinished)
             ?? registry.projects[0]
         state.selectedProjectID = project.id
         state.selectedProjectPath = project.path
@@ -652,10 +652,9 @@ public enum ResultPresentation {
             state.emptyMessage = "이 프로젝트에 환경이 없습니다. \"+ 환경 추가\"를 눌러 Python을 고르세요."
             return state
         }
-        let env = project.environments.first { $0.id == preferredEnvID }
-            ?? project.environments.first { $0.id == liveEnv }
-            ?? DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot)
-                .flatMap { id in project.environments.first { $0.id == id } }
+        let env = project.environment(id: preferredEnvID)
+            ?? project.environment(id: liveEnv)
+            ?? project.environment(id: DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot))
             ?? project.environments[0]
         state.selectedEnvID = env.id
         state.rows = project.environments.map {

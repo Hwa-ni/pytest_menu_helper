@@ -53,13 +53,12 @@ public enum ManagementPresentation {
                                     activeEnvIDs: Set<String>) -> RemovalConfirmation? {
         switch target {
         case .project(let id):
-            guard let project = registry.projects.first(where: { $0.id == id }) else { return nil }
+            guard let project = registry.project(id: id) else { return nil }
             return RemovalConfirmation(target: target, title: "프로젝트 \"\(project.name)\" 제거",
                                        message: removeConfirmMessage,
                                        blockedReason: projectRemovalBlockedReason(project, activeEnvIDs: activeEnvIDs))
         case .environment(let envID, let projectID):
-            guard let project = registry.projects.first(where: { $0.id == projectID }),
-                  let env = project.environments.first(where: { $0.id == envID }) else { return nil }
+            guard let env = registry.project(id: projectID)?.environment(id: envID) else { return nil }
             return RemovalConfirmation(target: target, title: "환경 \"\(env.name)\" 제거",
                                        message: removeConfirmMessage,
                                        blockedReason: environmentRemovalBlockedReason(envID: envID, activeEnvIDs: activeEnvIDs))
