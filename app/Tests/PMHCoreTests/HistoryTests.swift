@@ -114,6 +114,17 @@ private func tempFile() -> URL { tempDir().appendingPathComponent("history.json"
         #expect(out.warning != nil)
         #expect(!out.writable)
     }
+
+    @Test func brokenFileThatCannotBeMovedIsNotWritable() throws {
+        let dir = tempDir()
+        let file = dir.appendingPathComponent("history.json")
+        try "{ not json".write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        let out = HistoryStore(fileURL: file).load()
+        #expect(out.warning?.contains("원본을 옮기지 못했습니다") == true)
+        #expect(!out.writable)
+    }
 }
 
 // MARK: 기록

@@ -168,12 +168,9 @@ public enum MapMatching {
         return absolute ? "/" + joined : joined
     }
 
-    /// root 아래가 아니면 nil. root 자체도 파일이 아니므로 nil.
+    /// root 아래가 아니면 nil. root 자체("root/" 포함)도 파일이 아니므로 nil.
     static func relativePath(_ absolute: String, root: String) -> String? {
-        let r = trimmedRoot(root)
-        let prefix = r == "/" ? "/" : r + "/"
-        guard absolute.hasPrefix(prefix), absolute.count > prefix.count else { return nil }
-        return String(absolute.dropFirst(prefix.count))
+        PathTools.relative(absolute, under: root).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// parametrize id("[...]")를 떼고 "::"로 나눈다. id 안에 "::"가 있어도 대괄호 앞에서 자르므로 섞이지 않는다.

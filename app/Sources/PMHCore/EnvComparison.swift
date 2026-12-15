@@ -227,13 +227,11 @@ public enum EnvComparison {
     }
 
     /// 수집 오류 nodeid는 파일, 폴더, 루트("")다. 테스트 nodeid의 파일 부분과 같거나 그 폴더 아래면 덮는다.
-    /// 끝에 "/"를 붙여 비교해 "tests"가 "tests_other/test_b.py"에 맞지 않게 한다.
+    /// "tests"가 "tests_other/test_b.py"에 맞지 않는 것은 PathTools.isInside가 맡는다.
     static func covers(error: String, nodeid: String) -> Bool {
         if error.isEmpty || error == "." { return true }
         let file = nodeid.components(separatedBy: "::").first ?? nodeid
-        if file == error || nodeid == error { return true }
-        let folder = error.hasSuffix("/") ? error : error + "/"
-        return file.hasPrefix(folder)
+        return nodeid == error || PathTools.isInside(file, folder: error)
     }
 
     /// 모르는 값(nil)을 "인수 없음"([])으로 보지 않는다. 그러면 -k로 돌린 옛 실행을 같은 조건이라고 잘못 말한다.

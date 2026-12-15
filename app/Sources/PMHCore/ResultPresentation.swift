@@ -406,11 +406,8 @@ public enum ResultPresentation {
     public static func locationText(path: String?, line: Int?, root: String?) -> String? {
         guard let path = path, !path.isEmpty else { return nil }
         var shown = path
-        if let root = root, !root.isEmpty {
-            // 끝에 "/"를 붙여 비교한다. 안 붙이면 "/a/proj"가 "/a/project/x.py"의 앞부분으로 맞는다.
-            let prefix = root.hasSuffix("/") ? root : root + "/"
-            if path.hasPrefix(prefix) { shown = String(path.dropFirst(prefix.count)) }
-        }
+        // 빈 root는 건너뛴다. PathTools는 빈 폴더를 "/"로 봐 모든 절대 경로를 줄여 버린다.
+        if let root = root, !root.isEmpty, let rel = PathTools.relative(path, under: root) { shown = rel }
         return line.map { "\(shown):\($0)" } ?? shown
     }
 

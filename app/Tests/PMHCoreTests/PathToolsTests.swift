@@ -66,3 +66,20 @@ import Testing
         #expect(EnvComparison.covers(error: "/", nodeid: "/abs/t.py::a"))
     }
 }
+
+@Suite struct PathToolsRelativeTests {
+    @Test func relativeUnderFolder() {
+        #expect(PathTools.relative("/a/proj/x.py", under: "/a/proj") == "x.py")
+        #expect(PathTools.relative("/a/proj/x.py", under: "/a/proj/") == "x.py")
+        #expect(PathTools.relative("/a/proj/sub/x.py", under: "/a/proj") == "sub/x.py")
+        #expect(PathTools.relative("/a/project/x.py", under: "/a/proj") == nil)
+        #expect(PathTools.relative("/a/proj", under: "/a/proj") == nil)
+        #expect(PathTools.relative("/a/proj/", under: "/a/proj") == "")
+        #expect(PathTools.relative("/x.py", under: "/") == "x.py")
+        #expect(PathTools.relative("/", under: "/") == "")
+        #expect(PathTools.relative("/x.py", under: "") == "x.py")
+        #expect(PathTools.relative("x.py", under: "") == nil)
+        #expect(PathTools.relative("./x.py", under: ".") == "x.py")
+        #expect(PathTools.relative("x.py", under: ".") == nil)
+    }
+}
