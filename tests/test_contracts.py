@@ -6,6 +6,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -86,8 +87,12 @@ def test_default_env_id_is_sha256_prefix_hash_fixed_vector():
     assert _environment("explicit")["id"] == "explicit"
 
 
-def test_map_demo_scan_matches_golden():
-    assert normalized_scan(scan(MAP_DEMO)) == load("map_demo_scan.json")
+def test_map_demo_scan_matches_golden(tmp_path):
+    # 저장소의 map_demo에는 로컬 실행이 남긴 __pycache__·.pytest_cache(git 추적 밖)가 있을 수 있어
+    # 제외 폴더 목록이 달라진다. 캐시를 뺀 복사본을 스캔한다.
+    copy = tmp_path / "map_demo"
+    shutil.copytree(MAP_DEMO, copy, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    assert normalized_scan(scan(copy)) == load("map_demo_scan.json")
 
 
 def test_map_demo_golden_node_ids_match_pytest_collection():
