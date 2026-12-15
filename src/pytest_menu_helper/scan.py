@@ -26,8 +26,8 @@ MAX_EXCLUDED_LISTED = 200
 MAX_DECORATORS = 5
 MAX_MESSAGE_CHARS = 200
 
-# pytest 기본 norecursedirs(build, dist, venv, node_modules, _darcs, CVS, {arch}, *.egg) 중 이름으로 맞추는 것들에
-# 스캐너가 더한 __pycache__, site-packages, htmlcov, *.egg-info를 합친 목록이다. 숨김 폴더(.으로 시작)는 따로 본다.
+# 두 목록을 합치면 pytest 기본 norecursedirs(build, dist, venv, node_modules, _darcs, CVS, {arch}, *.egg)에
+# 스캐너가 더한 __pycache__, site-packages, htmlcov, *.egg-info가 된다. 숨김 폴더(.으로 시작)는 따로 본다.
 _EXCLUDED_NAMES = frozenset(
     ["__pycache__", "node_modules", "build", "dist", "venv", "site-packages",
      "_darcs", "CVS", "{arch}", "htmlcov"]

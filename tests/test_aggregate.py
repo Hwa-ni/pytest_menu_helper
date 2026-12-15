@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -313,7 +312,7 @@ def test_args_from_real_run_are_copied_to_summary(tmp_path):
 
 def test_args_absent_in_old_events_is_null():
     """args가 없는 옛 이벤트(v1, 또는 v2지만 키가 빠진 파일)는 빈 목록이 아니라 None이어야 한다."""
-    base = {'schema_version': 2, 'run_id': 'r', 'project_root': '/p'}
+    base = base_event()
     events = [dict(base, event='session_start'), dict(base, event='session_finish', exit_code=5, collected=0)]
     assert aggregate(events)['args'] is None
     v1 = [dict(event, schema_version=1) for event in events]
@@ -329,7 +328,7 @@ def test_args_absent_in_old_events_is_null():
 ])
 def test_args_shape_is_checked(value, expected):
     """형식이 틀린 args는 집계 오류로 만들지 않고 None으로 둔다. 빈 목록은 None과 구분한다."""
-    base = {'schema_version': 2, 'run_id': 'r', 'project_root': '/p'}
+    base = base_event()
     events = [dict(base, event='session_start', args=value),
               dict(base, event='session_finish', exit_code=5, collected=0)]
     summary = aggregate(events)
@@ -452,7 +451,7 @@ def pytest_collection_modifyitems(config, items):
 
 def make_run(*reports):
     """session_start + 주어진 test_report들 + session_finish로 손으로 만든 이벤트 목록을 돌려준다."""
-    base = {'schema_version': 2, 'run_id': 'r', 'project_root': '/p'}
+    base = base_event()
     rows = [dict(base, event='session_start')]
     rows += [dict(base, event='test_report', nodeid='t.py::test_a', occurrence=1, **report) for report in reports]
     rows.append(dict(base, event='session_finish', exit_code=0, collected=1))

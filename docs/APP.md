@@ -78,6 +78,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 `~/Library/Application Support/pytest-menu-helper/projects.json`. 앱이 홈에 쓰는 것은 이 파일과 4단계의 `logs/<run_id>.log`뿐이다(`events/`는 플러그인이 쓴다).
 `{version, projects:[{id(UUID), path, environments:[{id, name, python_path}]}]}`. 환경 `id`는 앱이 만들며 실행 때 `PMH_ENV_ID`로 넘길 값이다.
 읽기 실패·깨진 파일이면 앱은 죽지 않고 팝오버 맨 위에 안내를 띄우고 빈 목록으로 시작한다. 깨진 파일은 `projects.json.broken`으로 옮겨 보존한다.
+읽지 못했거나, 더 새로운 버전이거나, 깨진 파일을 옮기지 못했으면 그 실행 동안 `projects.json`을 쓰지 않고 "이번 실행에서 바꾼 등록 내용은 저장되지 않습니다."를 함께 띄운다. 빈 목록으로 원본을 덮어쓰지 않기 위해서다.
 
 ## 환경 검사
 

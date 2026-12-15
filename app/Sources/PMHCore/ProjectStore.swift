@@ -37,7 +37,7 @@ public struct ProjectStore {
             if registry.version > Registry.currentVersion {
                 return LoadOutcome(
                     registry: Registry(),
-                    warning: "등록 파일이 더 새로운 버전(\(registry.version))입니다. 덮어쓰지 않도록 저장을 건너뜁니다.",
+                    warning: "등록 파일이 더 새로운 버전(\(registry.version))입니다.",
                     writable: false)
             }
             return LoadOutcome(registry: registry, warning: nil, writable: true)

@@ -520,7 +520,7 @@ struct MapRootView: View { /* 6.1 배치 */ }
 - 스캔 캐시: `[UUID: (path: String, state: MapScanState)]`로 메모리에만 둔다. 등록 경로가 바뀌면(폴더 다시 지정) `notScanned`로 본다.
 - 스캔은 `DispatchQueue.global(qos: .userInitiated)`에서 하고, 결과는 `MainRunLoop.perform`으로 메인에 넘긴다.
 - `build` 다시 부르기: 입력(스캔 상태, 환경 id, 결과 run_id와 끝난 시각, liveRunning, characterVisible)이 같으면 다시 계산하지 않는다. `pushPopoverState`는 진행 갱신마다 불리므로(0.25초) 11단계 `HistorySectionCache`와 같은 이유다.
-- 로그: `Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "map")`. `[맵 스캔] 파일 n · 정의 m · 부분 실패 k · 제외 j · 시간 x초`, `[맵 재생] run=… 3/8 node=… 판정=…`, `[맵 재생 멈춤] 이유`. 화면 자동화가 없어 로그로 확인한다(AppDelegate.swift 7행).
+- 로그: `Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "map")`. `[맵 스캔] 파일 n · 정의 m · 제외 폴더 j · 부분 실패 k · 시간 x초 · Python v · root=…`(부분 실패는 0이면 빠진다. 앞부분은 `MapPresentation.scanCountsText`), `[맵 재생] run=… 3/8 node=… 판정=…`, `[맵 재생 멈춤] 이유`. 화면 자동화가 없어 로그로 확인한다(AppDelegate.swift 7행).
 - 빌드 결과에 빌드한 컴퓨터 경로를 남기지 않는다. `#filePath`를 쓰지 않는다. CI가 바이너리에서 `/Users/`를 찾는다(ci.yml 52~53행). SwiftPM `resources:`와 `Bundle.module`도 쓰지 않는다. 생성 코드에 빌드 경로가 들어간다.
 
 새 테스트 파일: `app/Tests/PMHCoreTests/ProjectMapTests.swift`(W·M·P), `app/Tests/PMHCoreTests/MapReplayTests.swift`(R). swift-testing의 `@Suite`/`@Test`와 `Fixtures.swift`의 `tempDir()`, `t(_:)`를 쓴다(Fixtures.swift 4·10행).

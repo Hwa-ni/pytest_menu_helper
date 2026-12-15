@@ -10,10 +10,10 @@ from collections import Counter
 from typing import Any, Iterable
 
 
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 CATEGORIES = ("passed", "failed", "error", "skipped", "xfailed", "xpassed", "incomplete")
 # 테스트 하나의 상태가 아니라 "수집됐는데 결과 이벤트가 없는 테스트 수"라 CATEGORIES와 따로 둔다.
 # 중지나 -x로 일찍 끝났을 때 수집 수와 합계가 안 맞는 이유를 보여 준다.
-SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 COUNT_KEYS = CATEGORIES + ("not_run",)
 
 
