@@ -26,7 +26,8 @@ MAX_EXCLUDED_LISTED = 200
 MAX_DECORATORS = 5
 MAX_MESSAGE_CHARS = 200
 
-# pytest 기본 norecursedirs에서 이름으로 맞추는 것들. 숨김 폴더(.으로 시작)는 따로 본다.
+# pytest 기본 norecursedirs(build, dist, venv, node_modules, _darcs, CVS, {arch}, *.egg) 중 이름으로 맞추는 것들에
+# 스캐너가 더한 __pycache__, site-packages, htmlcov, *.egg-info를 합친 목록이다. 숨김 폴더(.으로 시작)는 따로 본다.
 _EXCLUDED_NAMES = frozenset(
     ["__pycache__", "node_modules", "build", "dist", "venv", "site-packages",
      "_darcs", "CVS", "{arch}", "htmlcov"]
@@ -223,6 +224,12 @@ def _error(line, column, message) -> dict:
     return {"line": line, "column": column, "message": _short(message)}
 
 
+def _mark_failed(entry: dict, status: str, message) -> dict:
+    entry["status"] = status
+    entry["error"] = _error(None, None, message)
+    return entry
+
+
 def _count_lines(data: bytes) -> int:
     if not data:
         return 0
@@ -239,33 +246,23 @@ def _scan_file(root: str, rel: str, max_file_bytes: int) -> dict:
     try:
         info = os.lstat(full)
     except OSError as exc:
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, exc.strerror or exc)
-        return entry
+        return _mark_failed(entry, "unreadable", exc.strerror or exc)
     entry["bytes"] = info.st_size
 
     # 심볼릭 링크 파일은 프로젝트 밖을 읽을 수 있어 읽지 않는다.
     if os.path.islink(full):
-        entry["status"] = "symlink"
-        entry["error"] = _error(None, None, "symbolic link file is not read")
-        return entry
+        return _mark_failed(entry, "symlink", "symbolic link file is not read")
     # FIFO·소켓·장치 파일은 open이 영원히 막힐 수 있어 열지 않는다.
     if not stat.S_ISREG(info.st_mode):
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, "not a regular file")
-        return entry
+        return _mark_failed(entry, "unreadable", "not a regular file")
     if info.st_size > max_file_bytes:
-        entry["status"] = "too_large"
-        entry["error"] = _error(None, None, "file is larger than %d bytes and was not read" % max_file_bytes)
-        return entry
+        return _mark_failed(entry, "too_large", "file is larger than %d bytes and was not read" % max_file_bytes)
 
     try:
         with open(full, "rb") as handle:
             data = handle.read()
     except OSError as exc:
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, exc.strerror or exc)
-        return entry
+        return _mark_failed(entry, "unreadable", exc.strerror or exc)
     entry["lines"] = _count_lines(data)
 
     try:
@@ -276,8 +273,7 @@ def _scan_file(root: str, rel: str, max_file_bytes: int) -> dict:
         entry["error"] = _error(exc.lineno, exc.offset, exc.msg if exc.msg else exc)
     except Exception as exc:
         # 널 바이트(3.9~3.11), 재귀 깊이, 메모리 등. 스캔 전체를 멈추지 않는다.
-        entry["status"] = "parse_failed"
-        entry["error"] = _error(None, None, "%s: %s" % (type(exc).__name__, exc))
+        _mark_failed(entry, "parse_failed", "%s: %s" % (type(exc).__name__, exc))
     return entry
 
 

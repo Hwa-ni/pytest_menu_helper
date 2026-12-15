@@ -7,38 +7,26 @@ import subprocess
 import sys
 from uuid import UUID
 
+from _helpers import ROOT, plugin_env, run_plugin_pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+
+WANTED_RUN_ID = "3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60"
 DEMO = ROOT / "examples" / "fastapi_demo"
 
 
-def run_pytest(project, *args, use_project_root=True, extra_env=None, drop_env=()):
-    """플러그인을 -p로 직접 불러 실제 pytest 프로세스를 실행한다.
+def run_pytest(project, *args, **kwargs):
+    return run_plugin_pytest(project, *args, **kwargs)
 
-    매개변수 drop_env: 기본으로 넣는 변수 중 지울 이름들. 공통 설정 파일(config.json) 확인처럼
-    PYTEST_MENU_EVENTS_DIR이 없어야 하는 테스트가 쓴다.
-    """
-    env = os.environ.copy()
-    # 이 테스트 자체를 플러그인이 설치된 환경에서 돌리면 바깥 pytest가 중첩 표시 변수를 넣는다.
-    # 지우지 않으면 아래 실행이 모두 "중첩 실행"(parent_run_id)으로 기록된다.
-    env.pop("PMH_PARENT_RUN_ID", None)
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-    env.pop("PYTEST_MENU_DISABLE", None)
-    env.pop("PMH_ENV_ID", None)
-    # 테스트가 실제 이벤트 폴더에 쓰면 안 된다.
-    env["PYTEST_MENU_EVENTS_DIR"] = str(project / ".isolated-events")
-    env.update(extra_env or {})
-    for name in drop_env:
-        env.pop(name, None)
-    env["PYTHONPATH"] = os.pathsep.join(
-        [str(ROOT / "src"), env.get("PYTHONPATH", "")]
-    )
-    root_option = ["--rootdir", str(project)] if use_project_root else []
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", *root_option, "-p", "no:cacheprovider",
-         "-p", "pytest_menu_helper.plugin", *map(str, args)],
-        cwd=project, env=env, text=True, capture_output=True, timeout=30,
-    )
+
+def write_ok_test(directory, body="    pass\n"):
+    """test_ok.py 한 개짜리 프로젝트를 만든다."""
+    (directory / "test_ok.py").write_text("def test_ok():\n" + body)
+
+
+def demo_failure_line():
+    """fastapi_demo의 의도된 실패 assert가 있는 줄 번호. 데모 파일을 고쳐도 따라간다."""
+    lines = (DEMO / "test_app.py").read_text().splitlines()
+    return next(i for i, line in enumerate(lines, 1) if '== {"status": "unhealthy"}' in line)
 
 
 def read_events(path):
@@ -82,10 +70,8 @@ def test_demo_emits_phases_and_failure(tmp_path):
         assert Path(event["location"]["path"]).is_absolute()
         assert event["location"]["line"] >= 1
     failure = next(e["failure"] for e in reports if e["outcome"] == "failed")
-    expected_line = next(i for i, line in enumerate((DEMO / "test_app.py").read_text().splitlines(), 1)
-                         if '== {"status": "unhealthy"}' in line)
     assert failure["path"] == str((DEMO / "test_app.py").resolve())
-    assert failure["line"] == expected_line
+    assert failure["line"] == demo_failure_line()
     assert failure["message"] and "unhealthy" in failure["detail"]
     assert all(e["failure"] is None for e in reports if e["outcome"] != "failed")
 
@@ -107,7 +93,7 @@ def test_collection_error_has_detail(tmp_path):
 
 
 def test_disabled_and_run_ids_are_distinct(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    write_ok_test(tmp_path, "    assert True\n")
     assert run_pytest(tmp_path, "test_ok.py").returncode == 0
     first, second = tmp_path / "first.jsonl", tmp_path / "second.jsonl"
     assert run_pytest(tmp_path, "--menu-events", first, "test_ok.py").returncode == 0
@@ -116,7 +102,7 @@ def test_disabled_and_run_ids_are_distinct(tmp_path):
 
 
 def test_default_folder_gets_one_file_per_run(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    write_ok_test(tmp_path, "    assert True\n")
     folder = tmp_path / ".isolated-events"
     for _ in range(2):
         assert run_pytest(tmp_path, "test_ok.py").returncode == 0
@@ -147,7 +133,7 @@ def test_session_start_has_env_args_and_collected_list(tmp_path):
 
 
 def test_env_id_defaults_to_prefix_hash(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     destination = tmp_path / "events.jsonl"
     run_pytest(tmp_path, "--menu-events", destination, "test_ok.py")
     env_id = read_events(destination)[0]["env"]["id"]
@@ -155,7 +141,7 @@ def test_env_id_defaults_to_prefix_hash(tmp_path):
 
 
 def test_disable_switch_writes_nothing(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     result = run_pytest(tmp_path, "test_ok.py", extra_env={"PYTEST_MENU_DISABLE": "1"})
     assert result.returncode == 0
     assert not (tmp_path / ".isolated-events").exists()
@@ -177,7 +163,7 @@ def test_autoload_via_entry_point(tmp_path):
     if "pytest_menu_helper.plugin" not in names:
         import pytest
         pytest.skip("패키지가 설치되지 않아 pytest11 entry point가 없습니다")
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     env = os.environ.copy()
     env.pop("PYTEST_DISABLE_PLUGIN_AUTOLOAD", None)
     env.pop("PYTEST_MENU_DISABLE", None)
@@ -196,7 +182,7 @@ def test_autoload_via_entry_point(tmp_path):
 
 
 def test_repeated_runs_append_to_same_file(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    write_ok_test(tmp_path, "    assert True\n")
     destination = tmp_path / "events.jsonl"
     for _ in range(2):
         assert run_pytest(tmp_path, "--menu-events", destination, "test_ok.py").returncode == 0
@@ -217,7 +203,7 @@ def test_subdirectory_run_with_parent_pytest_root(tmp_path):
     failure = next(e["failure"] for e in events
                    if e["event"] == "test_report" and e["outcome"] == "failed")
     assert failure["path"] == str((DEMO / "test_app.py").resolve())
-    assert failure["line"] == 15
+    assert failure["line"] == demo_failure_line()
 
 
 def test_event_io_error_does_not_change_pytest_verdict(tmp_path):
@@ -232,8 +218,8 @@ def test_event_io_error_does_not_change_pytest_verdict(tmp_path):
 
 
 def test_pmh_run_id_is_used_for_run_and_file_name(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
-    wanted = "3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60"
+    write_ok_test(tmp_path, "    assert True\n")
+    wanted = WANTED_RUN_ID
     assert run_pytest(tmp_path, "test_ok.py", extra_env={"PMH_RUN_ID": wanted}).returncode == 0
     files = list((tmp_path / ".isolated-events").glob("*.jsonl"))
     assert [f.name for f in files] == [f"{wanted}.jsonl"]
@@ -241,8 +227,8 @@ def test_pmh_run_id_is_used_for_run_and_file_name(tmp_path):
 
 
 def test_pmh_run_id_uppercase_uuid_is_normalized(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
-    wanted = "3F2B8C1E-9D4A-4E6B-8A7C-1B2C3D4E5F60"
+    write_ok_test(tmp_path, "    assert True\n")
+    wanted = WANTED_RUN_ID.upper()
     assert run_pytest(tmp_path, "test_ok.py", extra_env={"PMH_RUN_ID": wanted}).returncode == 0
     names = [f.name for f in (tmp_path / ".isolated-events").glob("*.jsonl")]
     assert names == [f"{wanted.lower()}.jsonl"]
@@ -259,7 +245,7 @@ def test_app_variables_are_not_inherited_by_nested_pytest(tmp_path):
         "    assert 'PMH_RUN_ID' not in os.environ\n"
         "    assert 'PMH_ENV_ID' not in os.environ\n"
     )
-    wanted = "3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60"
+    wanted = WANTED_RUN_ID
     result = run_pytest(tmp_path, "test_env.py",
                         extra_env={"PMH_RUN_ID": wanted, "PMH_ENV_ID": "env-a"})
     assert result.returncode == 0, result.stdout + result.stderr
@@ -270,10 +256,10 @@ def test_app_variables_are_not_inherited_by_nested_pytest(tmp_path):
 
 
 def test_invalid_pmh_run_id_is_ignored(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    write_ok_test(tmp_path, "    assert True\n")
     folder = tmp_path / ".isolated-events"
-    bad_values = ["../../evil", "not-a-uuid", "3f2b8c1e9d4a4e6b8a7c1b2c3d4e5f60",
-                  "{3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60}", "urn:uuid:3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60"]
+    bad_values = ["../../evil", "not-a-uuid", WANTED_RUN_ID.replace("-", ""),
+                  "{%s}" % WANTED_RUN_ID, "urn:uuid:" + WANTED_RUN_ID]
     for bad in bad_values:
         assert run_pytest(tmp_path, "test_ok.py", extra_env={"PMH_RUN_ID": bad}).returncode == 0
     files = list(folder.glob("*.jsonl"))
@@ -299,7 +285,7 @@ def _write_config(home, content):
 
 def test_config_file_sets_events_dir_without_environment_variable(tmp_path):
     """이미 열린 터미널처럼 PYTEST_MENU_EVENTS_DIR가 없을 때 공통 설정 파일의 폴더에 쓰는지 본다."""
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     home = tmp_path / "home"
     target = tmp_path / "shared-events"
     _write_config(home, {"events_dir": str(target)})
@@ -312,7 +298,7 @@ def test_config_file_sets_events_dir_without_environment_variable(tmp_path):
 
 
 def test_environment_variable_beats_config_file(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     home = tmp_path / "home"
     _write_config(home, {"events_dir": str(tmp_path / "from-config")})
     assert run_pytest(tmp_path, "test_ok.py", extra_env={"HOME": str(home)}).returncode == 0
@@ -322,7 +308,7 @@ def test_environment_variable_beats_config_file(tmp_path):
 
 def test_invalid_config_falls_back_to_default_folder(tmp_path):
     """깨진 JSON, 상대 경로, 문자열 아닌 값은 모두 무시하고 기본 폴더를 쓴다(앱과 같은 규칙)."""
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     for index, content in enumerate(["{broken", {"events_dir": "relative/events"}, {"events_dir": 3}, [],
                                      {"events_dir": "~nobody/events"}]):
         home = tmp_path / f"home{index}"
@@ -335,7 +321,7 @@ def test_invalid_config_falls_back_to_default_folder(tmp_path):
 
 
 def test_config_events_dir_expands_home(tmp_path):
-    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n")
+    write_ok_test(tmp_path)
     home = tmp_path / "home"
     _write_config(home, {"events_dir": "~/custom-events"})
     result = run_pytest(tmp_path, "test_ok.py", extra_env={"HOME": str(home)},
@@ -350,10 +336,7 @@ def test_session_start_records_pid_invocation_dir_and_prefix(tmp_path):
     sub.mkdir()
     (sub / "test_ok.py").write_text("def test_ok():\n    pass\n")
     destination = tmp_path / "events.jsonl"
-    env = os.environ.copy()
-    env.update({"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-                "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), env.get("PYTHONPATH", "")])})
-    env.pop("PMH_PARENT_RUN_ID", None)
+    env = plugin_env(tmp_path, isolate_events=False)
     process = subprocess.Popen(
         [sys.executable, "-m", "pytest", "--rootdir", str(tmp_path), "-p", "no:cacheprovider",
          "-p", "pytest_menu_helper.plugin", "--menu-events", str(destination), "test_ok.py"],
@@ -385,7 +368,7 @@ def test_nested_pytest_records_parent_run_id(tmp_path):
         "    subprocess.run([sys.executable, '-m', 'pytest', '-p', 'no:cacheprovider',\n"
         "                    '-p', 'pytest_menu_helper.plugin', '--rootdir', inner, inner], check=True)\n"
     )
-    wanted = "3f2b8c1e-9d4a-4e6b-8a7c-1b2c3d4e5f60"
+    wanted = WANTED_RUN_ID
     result = run_pytest(tmp_path, "test_outer.py", extra_env={"PMH_RUN_ID": wanted})
     assert result.returncode == 0, result.stdout + result.stderr
     files = {f.name: read_events(f) for f in (tmp_path / ".isolated-events").glob("*.jsonl")}

@@ -104,6 +104,8 @@ open ~/.pmh-build/PytestMenuHelper.app
 app/test.sh                            # Swift 테스트
 ```
 
+`scripts/check_markdown_bold.py`는 한글 Markdown에서 닫는 `**` 뒤에 글자가 붙어 굵게 표시가 깨지는 곳을 찾는 검사로, CI에는 없고 문서를 고친 뒤 직접 실행합니다.
+
 `app/test.sh`의 추가 인자는 `swift test`에 넘어갑니다(예: `app/test.sh --filter RunTests`). `v`로 시작하는 태그를 push하면 CI가 모든 테스트를 통과한 뒤 앱 zip을 Releases에 올립니다.
 
 앱 없이 수집과 집계만 돌려 볼 수도 있습니다. 예상 결과는 통과 1건, 실패 1건이고 pytest 종료 코드는 1입니다. 화면 없이 앱의 실행 로직을 돌리는 `pmh-run`은 [docs/APP.md](docs/APP.md)에 있습니다.
