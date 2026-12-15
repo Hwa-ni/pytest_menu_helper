@@ -537,8 +537,9 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     @Test func interruptedRunShowsNotRunCount() {
         let s = RunSummary(state: "interrupted", verdict: nil, exitCode: 2,
                            counts: ["passed": 2, "failed": 0, "incomplete": 1, "not_run": 2])
-        #expect(s.countsText == "통과 2 · 실패 0 · 미완료 1 · 미실행 2")
-        #expect(RunOutcome.finished(s).title == "중단됨 · 통과 2 · 실패 0 · 미완료 1 · 미실행 2")
+        // 순서는 팝오버 건수 칸과 같다(미실행이 미완료 앞).
+        #expect(s.countsText == "통과 2 · 실패 0 · 미실행 2 · 미완료 1")
+        #expect(RunOutcome.finished(s).title == "중단됨 · 통과 2 · 실패 0 · 미실행 2 · 미완료 1")
     }
 
     @Test func zeroNotRunIsHidden() {
@@ -568,14 +569,14 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
             return s.actives["a"]?.phase == .running(done: 0, total: 2) && s.actives["b"]?.phase == .running(done: 0, total: 2)
         })
         #expect(c.childPIDs.count == 2)
-        #expect(Set(c.childPIDs.values).count == 2) // 서로 다른 자식 프로세스
+        #expect(Set(c.childPIDs.values).count == 2)
         #expect(await waitUntil { c.snapshot.actives.isEmpty })
         let s = c.snapshot
         for env in ["a", "b"] {
             guard case .finished? = s.results[env] else { Issue.record("\(env) 결과: \(String(describing: s.results[env]))"); continue }
         }
         #expect(s.runIDs == ["a": runA, "b": runB])
-        #expect(s.batchIDs.isEmpty && s.batches.isEmpty) // 낱개 실행은 묶음이 아니다
+        #expect(s.batchIDs.isEmpty && s.batches.isEmpty)
         for run in [runA, runB] { #expect(FileManager.default.fileExists(atPath: fx.paths.eventsFile(runID: run).path)) }
     }
 

@@ -10,7 +10,7 @@ import Security
 import UserNotifications
 
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "notify")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "notify")
     /// 앱 번들 id 영역의 UserDefaults. 캐릭터 보이기 설정과 같은 곳이다.
     static let enabledKey = "completionNotificationsEnabled"
     /// userInfo 키. 클릭했을 때 고를 환경 id.
@@ -20,8 +20,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// 번들 ID가 없으면 nil(파일 머리 참고).
     private let center: UNUserNotificationCenter?
-    /// 메인 스레드에서만 읽고 쓴다. 메모리에만 두어도 같은 실행을 다시 보낼 일은 없다.
-    /// 결과도 메모리에만 있고, 감시기가 앱 시작 전에 끝난 실행을 무시한다.
+    /// 메인 스레드에서만 읽고 쓴다. 결과도 메모리에만 있고 감시기가 앱 시작 전에 끝난 실행을 무시하므로,
+    /// 메모리에만 두어도 같은 실행을 다시 보내지 않는다.
     private var handled: Set<String> = []
     private(set) var authorization: NotificationAuthorization = .unknown
 
@@ -47,7 +47,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// 아직 정하지 않은 상태(notDetermined)일 때만 한 번 요청한다. 거부된 뒤 다시 요청하면 macOS는 팝업 없이 바로 거부를
     /// 돌려주므로, 사용자는 [설정 열기]로 직접 허용해야 한다.
-    /// 다시 빌드한 뒤 권한이 유지되는지 확인할 근거로 서명 식별값(cdhash)을 로그에 남긴다.
+    /// 다시 빌드한 뒤 권한 유지 여부를 확인하도록 서명 식별값(cdhash)을 로그에 남긴다.
     func start() {
         guard let center = center else {
             Self.log.error("알림 사용 불가: 번들 ID 없음(.app 번들로 실행해야 함)")
@@ -118,7 +118,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             content.body = notice.body
             content.sound = .default
             content.userInfo = [Self.envIDKey: notice.envID, Self.comparisonKey: notice.showsComparison]
-            // 같은 실행이 어떤 이유로 다시 들어와도 알림 센터가 덮어쓴다(이중 안전장치).
+            // 같은 실행이 다시 들어와도 알림 센터가 덮어쓴다(이중 안전장치).
             let request = UNNotificationRequest(identifier: notice.identifier, content: content, trigger: nil)
             center.add(request) { error in
                 if let error = error {
@@ -159,7 +159,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// 이 앱 항목으로 바로 가는 주소를 먼저 쓰고, 실패하면 알림 화면 첫 페이지를 연다.
     /// macOS 13부터 시스템 설정 주소 형식이 바뀌었고, 버전에 따라 id 매개변수를 무시한다.
     static func openSystemSettings() {
-        let id = Bundle.main.bundleIdentifier ?? "dev.yohwan.pytest-menu-helper"
+        let id = Bundle.main.bundleIdentifier ?? AppLog.subsystem
         let candidates = [
             "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
             "x-apple.systempreferences:com.apple.preference.notifications",

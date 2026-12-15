@@ -32,7 +32,6 @@ public struct CountItem: Equatable, Identifiable {
 
 /// fraction이 nil이면 채우지 않은 빈 링(값을 모름)으로 그린다.
 public struct RingModel: Equatable {
-    /// 범위를 벗어난 값은 만들 때 0~1로 자른다.
     public var fraction: Double?
     public var center: String
     public var caption: String
@@ -83,10 +82,7 @@ public struct AttentionGroup: Equatable, Identifiable {
     public var count: Int { titles.count }
     /// 수천 건을 한 번에 그리면 팝오버가 느려져 attentionMaxShown개까지만 그린다.
     public var shownTitles: [String] { Array(titles.prefix(ResultPresentation.attentionMaxShown)) }
-    public var moreText: String? {
-        let hidden = titles.count - ResultPresentation.attentionMaxShown
-        return hidden > 0 ? "\(hidden)건 더 있음" : nil
-    }
+    public var moreText: String? { ResultPresentation.moreText(hidden: titles.count - ResultPresentation.attentionMaxShown) }
 }
 
 public struct EnvDetailModel: Equatable {
@@ -184,16 +180,21 @@ public struct PopoverState: Equatable {
 }
 
 public enum ResultPresentation {
-    /// 순서가 곧 화면 순서다. 미실행은 결과가 아니라 "시작 못 함"이라 중립 색, 미완료는 판정이 없어 주의 색이다.
+    /// 상태 라벨과 색의 유일한 원본. 순서가 곧 화면 순서다(건수 칸, 건수 문구 countsText).
+    /// 환경 비교 칸(ComparisonCell), 실패 목록, 확인이 필요한 테스트도 여기서 라벨과 색을 가져온다.
+    /// 미실행은 결과가 아니라 "시작 못 함"이라 중립 색, 미완료는 판정이 없어 주의 색이다.
     static let countOrder: [(key: String, label: String, tone: StatusTone)] = [
         ("passed", "통과", .passed), ("failed", "실패", .failed), ("error", "오류", .failed),
         ("skipped", "skip", .attention), ("xfailed", "xfail", .attention), ("xpassed", "xpass", .attention),
         ("not_run", "미실행", .idle), ("incomplete", "미완료", .attention),
     ]
 
+    static let countMeta: [String: (label: String, tone: StatusTone)] =
+        Dictionary(uniqueKeysWithValues: countOrder.map { ($0.key, ($0.label, $0.tone)) })
+
     // MARK: 건수
 
-    /// 집계기가 주지 않은 키는 0으로 본다. 0인 항목도 빠뜨리지 않는다(화면이 흐리게 보여 준다).
+    /// 0인 항목도 넣는다. 화면이 흐리게 보여 준다.
     public static func countItems(_ counts: [String: Int]) -> [CountItem] {
         countOrder.map { CountItem(key: $0.key, label: $0.label, value: counts[$0.key] ?? 0, tone: $0.tone) }
     }
@@ -211,7 +212,7 @@ public enum ResultPresentation {
 
     // MARK: 링과 시간
 
-    /// total이 nil(수집 전)이거나 0이면 채우지 않는다(0으로 나누지 않기 위함).
+    /// total이 nil(수집 전)이거나 0이면 채우지 않는다.
     public static func progressRing(done: Int, total: Int?) -> RingModel {
         guard let total = total else { return RingModel(fraction: nil, center: "\(done)/?", caption: "진행") }
         return RingModel(fraction: total > 0 ? Double(done) / Double(total) : nil,
@@ -278,7 +279,7 @@ public enum ResultPresentation {
 
     /// 다른 환경이 실행 중이어도 ▶는 켜 둔다. 동시 실행 수가 다 찼을 때만 끈다.
     /// 문구 우선순위: 이 환경 실행 중 > 검사 중 > 실행 불가 > 마지막 결과 > 실행 전.
-    /// 실행 불가가 지난 결과보다 앞서는 이유: 지금 누를 수 없는 이유가 먼저 필요하다(지난 결과는 상세에서 볼 수 있다).
+    /// 지금 누를 수 없는 이유를 지난 결과보다 앞세운다. 지난 결과는 상세에서 볼 수 있다.
     public static func row(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool) -> EnvRowModel {
         var row = EnvRowModel(id: env.id, name: env.name, versionText: pythonLabel(check), tone: .idle,
                               statusText: "실행 전", progress: nil, indeterminate: false, progressText: nil,
@@ -358,12 +359,10 @@ public enum ResultPresentation {
         row.progressText = "\(done)/\(total)"
     }
 
-    /// 검사 전이면 "검사 중", 버전을 읽지 못했으면 "Python -".
     static func pythonLabel(_ check: EnvCheck?) -> String {
         check.map { c in c.pythonVersionText.map { "Python \($0)" } ?? "Python -" } ?? "검사 중"
     }
 
-    /// 반복 실행이면 어느 회차인지 알 수 있게 "(2번째)"를 붙인다.
     static func testTitle(nodeid: String, occurrence: Int) -> String {
         occurrence > 1 ? "\(nodeid) (\(occurrence)번째)" : nodeid
     }
@@ -376,7 +375,7 @@ public enum ResultPresentation {
     /// 터미널 결과에는 출처를 붙인다. 빠지면 "앱에서 돌렸더니 실패"로 읽힌다. 캐릭터 아래 글씨도 이 함수를 쓴다.
     public static func resultStatusText(_ outcome: RunOutcome, source: RunSource?) -> String {
         let text = outcomeStatus(outcome).text
-        return source == .terminal ? "\(text) · 터미널" : text
+        return source == .terminal ? "\(text) · \(RunSource.terminal.label)" : text
     }
 
     /// pid로 살아 있음을 확인할 수 없으면(구버전 플러그인) "실행 중"이라고 쓰지 않는다. 이미 끝났을 수도 있다.
@@ -406,11 +405,8 @@ public enum ResultPresentation {
     public static func locationText(path: String?, line: Int?, root: String?) -> String? {
         guard let path = path, !path.isEmpty else { return nil }
         var shown = path
-        if let root = root, !root.isEmpty {
-            // 끝에 "/"를 붙여 비교한다. 안 붙이면 "/a/proj"가 "/a/project/x.py"의 앞부분으로 맞는다.
-            let prefix = root.hasSuffix("/") ? root : root + "/"
-            if path.hasPrefix(prefix) { shown = String(path.dropFirst(prefix.count)) }
-        }
+        // 빈 root는 건너뛴다. PathTools는 빈 폴더를 "/"로 봐 모든 절대 경로를 줄여 버린다.
+        if let root = root, !root.isEmpty, let rel = PathTools.relative(path, under: root) { shown = rel }
         return line.map { "\(shown):\($0)" } ?? shown
     }
 
@@ -428,9 +424,10 @@ public enum ResultPresentation {
                 sections: [FailureSection(title: "수집 단계", message: f?.message, detail: f?.detail)],
                 target: EditorTarget.choose(failure: SourceLocation(path: f?.path, line: f?.line), definition: nil)))
         }
-        let labels: [String: String] = ["failed": "실패", "error": "오류", "incomplete": "미완료"]
+        let listed: Set = ["failed", "error", "incomplete"]
         for test in summary.tests {
-            guard let label = labels[test.status] else { continue }
+            guard listed.contains(test.status), let meta = countMeta[test.status] else { continue }
+            let label = meta.label
             let failures = test.failures
             var sections = failures.map { FailureSection(title: "\($0.phase) 단계", message: $0.failure.message, detail: $0.failure.detail) }
             var summaryLine = failures.first?.failure.message
@@ -442,14 +439,15 @@ public enum ResultPresentation {
                 sections.append(FailureSection(title: "미완료 이유", message: text, detail: nil))
                 if summaryLine == nil { summaryLine = text }
             }
-            // 실제 실패 위치를 우선한다. 원인은 정의 위치가 아니라 실패 위치에 있다.
+            // 원인은 정의 위치가 아니라 실패 위치에 있다.
             let first = failures.first?.failure
             let location = first?.path != nil
                 ? locationText(path: first?.path, line: first?.line, root: root)
                 : locationText(path: test.location?.path, line: test.location?.line, root: root)
             let title = testTitle(nodeid: test.nodeid, occurrence: test.occurrence)
-            entries.append(FailureEntry(id: "\(test.nodeid)#\(test.occurrence)", title: title, statusLabel: label,
-                                        tone: test.status == "incomplete" ? .attention : .failed,
+            entries.append(FailureEntry(id: TestKey.make(nodeid: test.nodeid, occurrence: test.occurrence),
+                                        title: title, statusLabel: label,
+                                        tone: meta.tone,
                                         locationText: location, summary: summaryLine, sections: sections,
                                         target: EditorTarget.choose(
                                             failure: first.map { SourceLocation(path: $0.path, line: $0.line) },
@@ -465,7 +463,10 @@ public enum ResultPresentation {
 
     public static let attentionNoReasonText = "이유 기록 없음"
 
-    /// xpass가 맨 앞인 이유: 실패할 줄 알았는데 통과한 것이라 표시를 지워야 할 가능성이 가장 크다.
+    /// 잘린 목록 끝의 "N건 더 있음". 숨긴 것이 없으면 nil. 문구가 다른 곳(" 외 N건" 등)은 쓰지 않는다.
+    public static func moreText(hidden: Int) -> String? { hidden > 0 ? "\(hidden)건 더 있음" : nil }
+
+    /// xpass가 맨 앞이다. 실패할 줄 알았는데 통과해 표시를 지워야 할 가능성이 가장 크다.
     static let attentionStatusOrder = ["xpassed", "xfailed", "skipped"]
 
     /// 판정은 다시 하지 않고 status와 reason만 본다. 엄격한 xpass는 집계기가 "failed"로 주므로 실패 목록에 있다.
@@ -483,7 +484,7 @@ public enum ResultPresentation {
         }
         let groups = buckets.map { key, value -> AttentionGroup in
             // 라벨과 색은 countOrder에서 가져온다. 따로 적으면 두 곳의 표기가 어긋난다.
-            let meta = countOrder.first { $0.key == value.status }
+            let meta = countMeta[value.status]
             let label = meta?.label ?? value.status
             let reasonText = value.reason ?? attentionNoReasonText
             return AttentionGroup(id: key, status: value.status, statusLabel: label, tone: meta?.tone ?? .attention,
@@ -516,7 +517,7 @@ public enum ResultPresentation {
             model.tone = .running
             switch active.phase {
             case .queued:
-                // 아직 띄우지 않았으므로 진행 링은 빈 채로 두고 왜 기다리는지 적는다.
+                // 아직 띄우지 않아 진행 링은 비워 둔다.
                 model.tone = .idle
                 model.notes = ["동시 실행 수가 다 차서 차례를 기다립니다. 앞 실행이 끝나면 자동으로 시작합니다."]
                 return model
@@ -525,7 +526,7 @@ public enum ResultPresentation {
             }
             model.liveStartedAt = active.startedAt
             model.notes = ["건수와 실패 목록은 실행이 끝난 뒤 집계 결과로 보여 줍니다."]
-            if external != nil { model.notes.append("같은 환경에서 터미널 실행도 진행 중입니다. 끝나면 나중에 끝난 쪽이 결과로 보입니다.") }
+            if external != nil { model.notes.append("같은 환경에서 터미널 실행도 진행 중입니다. 나중에 끝난 쪽이 결과로 보입니다.") }
             return model
         }
         if let ext = external {
@@ -565,9 +566,9 @@ public enum ResultPresentation {
                 model.headline = outcome.title
                 model.progressRing = progressRing(done: done, total: total)
                 if termination == .unknown {
-                    model.notes.append("종료 기록 없이 pytest 프로세스가 끝났습니다(강제 종료, 터미널 닫기 등). 판정하지 않았고 건수는 집계하지 않았습니다.")
+                    model.notes.append("종료 기록 없이 pytest가 끝났습니다(강제 종료, 터미널 닫기 등). 판정과 건수 집계는 하지 않았습니다.")
                 } else {
-                    model.notes.append("종료 기록이 없어 판정하지 않았습니다(중지·강제 종료 등). 건수는 집계하지 않았습니다.")
+                    model.notes.append("중지·강제 종료 등으로 종료 기록이 없어 판정과 건수 집계는 하지 않았습니다.")
                 }
             default:
                 model.headline = outcome.title
@@ -633,9 +634,9 @@ public enum ResultPresentation {
         let liveEnv = DefaultSelection.liveEnvID(snapshot)
         let allEnvs = registry.projects.flatMap(\.environments)
         let lastFinished = DefaultSelection.lastFinishedEnvID(in: allEnvs, snapshot)
-        let project = registry.projects.first { $0.id == preferredProjectID }
-            ?? registry.projects.first { p in p.environments.contains { $0.id == liveEnv } }
-            ?? registry.projects.first { p in p.environments.contains { $0.id == lastFinished } }
+        let project = registry.project(id: preferredProjectID)
+            ?? registry.project(containing: liveEnv)
+            ?? registry.project(containing: lastFinished)
             ?? registry.projects[0]
         state.selectedProjectID = project.id
         state.selectedProjectPath = project.path
@@ -648,10 +649,9 @@ public enum ResultPresentation {
             state.emptyMessage = "이 프로젝트에 환경이 없습니다. \"+ 환경 추가\"를 눌러 Python을 고르세요."
             return state
         }
-        let env = project.environments.first { $0.id == preferredEnvID }
-            ?? project.environments.first { $0.id == liveEnv }
-            ?? DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot)
-                .flatMap { id in project.environments.first { $0.id == id } }
+        let env = project.environment(id: preferredEnvID)
+            ?? project.environment(id: liveEnv)
+            ?? project.environment(id: DefaultSelection.lastFinishedEnvID(in: project.environments, snapshot))
             ?? project.environments[0]
         state.selectedEnvID = env.id
         state.rows = project.environments.map {

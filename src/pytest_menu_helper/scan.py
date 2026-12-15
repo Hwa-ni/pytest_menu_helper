@@ -26,7 +26,8 @@ MAX_EXCLUDED_LISTED = 200
 MAX_DECORATORS = 5
 MAX_MESSAGE_CHARS = 200
 
-# pytest 기본 norecursedirs에서 이름으로 맞추는 것들. 숨김 폴더(.으로 시작)는 따로 본다.
+# 두 목록은 pytest 기본 norecursedirs(build, dist, venv, node_modules, _darcs, CVS, {arch}, *.egg)에
+# __pycache__, site-packages, htmlcov, *.egg-info를 더한 것이다. 숨김 폴더(.으로 시작)는 따로 본다.
 _EXCLUDED_NAMES = frozenset(
     ["__pycache__", "node_modules", "build", "dist", "venv", "site-packages",
      "_darcs", "CVS", "{arch}", "htmlcov"]
@@ -41,7 +42,7 @@ def _is_virtualenv(path: str) -> bool:
 
 
 def _exclusion_reason(path: str, name: str) -> str | None:
-    # 순서가 의미를 가진다: .venv는 숨김이 아니라 가상환경으로 보여야 한다.
+    # 순서가 중요하다. .venv는 숨김이 아니라 가상환경으로 분류돼야 한다.
     if os.path.islink(path):
         return "symlink"
     if _is_virtualenv(path):
@@ -62,7 +63,7 @@ def _relative(root: str, path: str) -> str:
 
 
 def _encodable(text: str) -> bool:
-    # UTF-8로 못 바꾸는 이름은 외짝 서러게이트로 나가 Swift 디코더가 전체를 거부할 수 있다.
+    # UTF-8로 못 바꾸는 이름은 외짝 서로게이트로 나가 Swift 디코더가 전체를 거부할 수 있다.
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
@@ -71,12 +72,12 @@ def _encodable(text: str) -> bool:
 
 
 def _walk(root: str) -> tuple[list[str], list[dict]]:
-    """(상대 경로 정렬된 .py 파일 목록, 정렬된 제외 폴더 전체 목록)."""
+    """(정렬된 .py 상대 경로 목록, 정렬된 제외 폴더 목록)."""
     files: list[str] = []
     excluded: list[dict] = []
 
     def on_error(exc: OSError) -> None:
-        # 하위 폴더를 못 읽을 때만 온다. 루트는 scan()이 미리 읽어 본다.
+        # 하위 폴더 오류만 온다. 루트는 scan()이 먼저 읽어 본다.
         name = getattr(exc, "filename", None)
         if isinstance(name, str):
             rel = _relative(root, name)
@@ -133,7 +134,7 @@ def _decorator_names(node: ast.AST) -> list[str]:
 def _statement_lists(node: ast.AST):
     """복합문(if, try, with, for, while, match 등)이 가진 문 목록을 소스 순서로 낸다.
 
-    필드를 일반적으로 훑어 버전별 문법(3.10 match, 3.11 TryStar)을 따로 다루지 않는다.
+    필드를 일반적으로 훑으므로 버전별 문법(3.10 match, 3.11 TryStar)을 따로 다루지 않는다.
     """
     for field in node._fields:
         value = getattr(node, field, None)
@@ -142,7 +143,7 @@ def _statement_lists(node: ast.AST):
         statements = [item for item in value if isinstance(item, ast.stmt)]
         if statements:
             yield statements
-        # ExceptHandler, match_case는 문이 아니지만 본문에 문 목록이 있다.
+        # ExceptHandler, match_case는 문이 아니지만 본문에 문 목록을 가진다.
         for item in value:
             if isinstance(item, ast.AST) and not isinstance(item, ast.stmt):
                 yield from _statement_lists(item)
@@ -223,6 +224,12 @@ def _error(line, column, message) -> dict:
     return {"line": line, "column": column, "message": _short(message)}
 
 
+def _mark_failed(entry: dict, status: str, message) -> dict:
+    entry["status"] = status
+    entry["error"] = _error(None, None, message)
+    return entry
+
+
 def _count_lines(data: bytes) -> int:
     if not data:
         return 0
@@ -239,33 +246,23 @@ def _scan_file(root: str, rel: str, max_file_bytes: int) -> dict:
     try:
         info = os.lstat(full)
     except OSError as exc:
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, exc.strerror or exc)
-        return entry
+        return _mark_failed(entry, "unreadable", exc.strerror or exc)
     entry["bytes"] = info.st_size
 
-    # 심볼릭 링크 파일은 프로젝트 밖을 읽을 수 있어 읽지 않는다.
+    # 심볼릭 링크는 프로젝트 밖을 읽을 수 있어 읽지 않는다.
     if os.path.islink(full):
-        entry["status"] = "symlink"
-        entry["error"] = _error(None, None, "symbolic link file is not read")
-        return entry
-    # FIFO·소켓·장치 파일은 open이 영원히 막힐 수 있어 열지 않는다.
+        return _mark_failed(entry, "symlink", "symbolic link file is not read")
+    # FIFO·소켓·장치 파일은 open이 막힐 수 있어 열지 않는다.
     if not stat.S_ISREG(info.st_mode):
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, "not a regular file")
-        return entry
+        return _mark_failed(entry, "unreadable", "not a regular file")
     if info.st_size > max_file_bytes:
-        entry["status"] = "too_large"
-        entry["error"] = _error(None, None, "file is larger than %d bytes and was not read" % max_file_bytes)
-        return entry
+        return _mark_failed(entry, "too_large", "file is larger than %d bytes and was not read" % max_file_bytes)
 
     try:
         with open(full, "rb") as handle:
             data = handle.read()
     except OSError as exc:
-        entry["status"] = "unreadable"
-        entry["error"] = _error(None, None, exc.strerror or exc)
-        return entry
+        return _mark_failed(entry, "unreadable", exc.strerror or exc)
     entry["lines"] = _count_lines(data)
 
     try:
@@ -275,9 +272,8 @@ def _scan_file(root: str, rel: str, max_file_bytes: int) -> dict:
         entry["status"] = "syntax_error"
         entry["error"] = _error(exc.lineno, exc.offset, exc.msg if exc.msg else exc)
     except Exception as exc:
-        # 널 바이트(3.9~3.11), 재귀 깊이, 메모리 등. 스캔 전체를 멈추지 않는다.
-        entry["status"] = "parse_failed"
-        entry["error"] = _error(None, None, "%s: %s" % (type(exc).__name__, exc))
+        # 널 바이트(3.9~3.11), 재귀 깊이, 메모리 등. 한 파일 때문에 스캔 전체를 멈추지 않는다.
+        _mark_failed(entry, "parse_failed", "%s: %s" % (type(exc).__name__, exc))
     return entry
 
 
@@ -288,7 +284,7 @@ def scan(root, *, max_files=MAX_FILES, max_file_bytes=MAX_FILE_BYTES, max_nodes=
     os.listdir(real_root)
 
     with warnings.catch_warnings():
-        # 잘못된 \d 같은 escape의 SyntaxWarning이 표준 오류를 채우지 않게 한다.
+        # 잘못된 \d 같은 escape의 SyntaxWarning이 stderr를 채우지 않게 한다.
         warnings.simplefilter("ignore")
         paths, excluded = _walk(real_root)
 
@@ -341,7 +337,7 @@ def main(argv=None) -> int:
         result = scan(args[0])
     except OSError as exc:
         return _fail("cannot scan folder: %s" % (exc.strerror or exc))
-    # 앱이 띄운 Python은 로캘이 없어 표준 출력이 ASCII일 수 있어 항상 ASCII로 낸다.
+    # 앱이 띄운 Python은 로캘이 없어 stdout이 ASCII일 수 있으므로 항상 ASCII로 낸다.
     sys.stdout.write(json.dumps(result, ensure_ascii=True) + "\n")
     sys.stdout.flush()
     return 0

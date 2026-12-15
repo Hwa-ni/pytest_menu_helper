@@ -1,7 +1,7 @@
 // 캐릭터 창. 투명한 작은 창에 여우 SVG를 띄우고 상태에 따라 포즈를 바꾼다.
 // 렌더러는 WKWebView다. NSImage는 SVG의 첫 장면만 그려 CSS 애니메이션을 재생하지 못한다(docs/CHARACTER.md "렌더러").
-// 창은 테두리 없는 비활성 NSPanel이라 눌러도 앱이 앞으로 나오지 않고 다른 앱의 키보드 입력을 빼앗지 않는다.
-// 마우스는 웹뷰 위에 덮은 투명 뷰(CharacterHitView)가 받는다. 웹뷰가 받으면 그림이 선택되거나 끌어 놓기가 시작되어
+// 창은 테두리 없는 비활성 NSPanel이라 눌러도 앱이 앞으로 나오지 않고 다른 앱의 키 입력을 빼앗지 않는다.
+// 마우스는 웹뷰 위에 덮은 투명 뷰(CharacterHitView)가 받는다. 웹뷰가 받으면 그림 선택·끌어 놓기가 시작되어
 // 창 끌기와 클릭을 구분할 수 없다.
 
 import AppKit
@@ -15,7 +15,6 @@ final class CharacterPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// AppDelegate가 하나 만들어 상태가 바뀔 때마다 apply를 부른다.
 final class CharacterWindowController: NSObject, WKNavigationDelegate {
     /// 여우는 폭 112만 쓰고, 남는 폭은 긴 상태 글씨를 위한 것이다. 더 긴 글씨는 말줄임으로 자르고 전체는 도움말에 남는다.
     static let size = NSSize(width: CGFloat(CharacterPage.windowWidth), height: 112 + CGFloat(CharacterPage.labelHeight))
@@ -24,7 +23,7 @@ final class CharacterWindowController: NSObject, WKNavigationDelegate {
     private static let originYKey = "characterOriginY"
     static let visibleKey = "characterVisible"
 
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "character")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "character")
 
     /// 끌기가 아닌 클릭. 첫 값은 팝오버를 옆에 열 기준 뷰다.
     var onClick: (NSView, CharacterState) -> Void = { _, _ in }
@@ -150,7 +149,7 @@ final class CharacterWindowController: NSObject, WKNavigationDelegate {
 
     // MARK: 보이기·위치
 
-    /// 페이지 로드 전에는 띄우지 않는다. 흰 사각형이나 빈 창이 잠깐 보이지 않게 하려는 것이다.
+    /// 페이지 로드 전에는 띄우지 않는다(흰 사각형·빈 창이 잠깐 보이는 것을 막는다).
     private func updateVisibility() {
         if isVisible && pageLoaded {
             // orderFront는 비활성 앱에서 무시될 수 있다.
@@ -201,7 +200,6 @@ final class CharacterHitView: NSView {
     var onClick: () -> Void = {}
     var onMoved: (CGPoint) -> Void = { _ in }
 
-    /// 끌기 중 이동량 계산에 쓴다.
     private var downScreenPoint: NSPoint?
     private var downWindowOrigin: NSPoint?
     private var dragging = false

@@ -7,9 +7,9 @@ import os
 import PMHCore
 import SwiftUI
 
-/// AppDelegate가 하나 만든다. 메인 스레드에서만 쓴다.
+/// 메인 스레드에서만 쓴다.
 final class MapWindowController: NSObject, NSWindowDelegate {
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "map")
+    static let log = Logger(subsystem: AppLog.subsystem, category: "map")
 
     /// 캐릭터를 다시 계산하라는 알림. AppDelegate가 updateCharacter로 잇는다.
     var onReplayFrame: () -> Void = {}
@@ -23,7 +23,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
     private var scans: [UUID: (path: String, state: MapScanState)] = [:]
     /// 늦게 도착한 이전 스캔 결과가 새 스캔을 덮어쓰지 않게 한다.
     private var scanTokens: [UUID: UUID] = [:]
-    /// 스캔 상태가 바뀔 때마다 올린다. 큰 스캔 값을 0.25초마다 비교하지 않으려고 이 숫자로 대신한다.
+    /// 스캔 상태가 바뀔 때마다 올린다. 큰 스캔 값을 0.25초마다 비교하는 대신 이 숫자를 비교한다.
     private var scanGeneration = 0
     /// 창을 연 뒤 아직 자동 스캔하지 못한 프로젝트. 앱을 막 켜 환경 검사가 끝나기 전이면 검사가 끝날 때 스캔한다.
     private var autoScanPending: Set<UUID> = []
@@ -131,7 +131,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
 
     // MARK: 값 만들기
 
-    private var project: Project? { projectID.flatMap { id in registry.projects.first { $0.id == id } } }
+    private var project: Project? { registry.project(id: projectID) }
 
     private func currentScanState() -> MapScanState {
         guard let project = project, let cached = scans[project.id], cached.path == project.path else { return .notScanned }
@@ -152,7 +152,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
             model.selectedEnvID = selected.envID
         }
         let envID = model.selectedEnvID
-        let env = envs.first { $0.id == envID }
+        let env = project.environment(id: envID)
         let folderMissing = missingFolders.contains(project.id)
         let blocked = MapPresentation.scanBlockedReason(folderMissing: folderMissing, scriptAvailable: scriptURL != nil,
                                                         hasEnvironment: env != nil, check: envID.flatMap { checks[$0] })
@@ -192,7 +192,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
 
     private func startScan() {
         guard let project = project, let envID = model.selectedEnvID,
-              let env = project.environments.first(where: { $0.id == envID }) else { return }
+              let env = project.environment(id: envID) else { return }
         if case .scanning = currentScanState() { return }
         guard let script = scriptURL?.path else { return }
         stop(note: nil, notify: true, reason: "다시 스캔")
@@ -206,7 +206,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
             let elapsed = Date().timeIntervalSince(started)
             MainRunLoop.perform {
                 guard let self = self, self.scanTokens[projectID] == token else { return }
-                let current = self.registry.projects.first(where: { $0.id == projectID })
+                let current = self.registry.project(id: projectID)
                 guard MapSessionRules.scanResultApplies(requestedPath: root, currentPath: current?.path) else {
                     // 스캔 도중 폴더를 다시 지정했다. 옛 폴더의 맵을 새 경로로 저장하면 안 된다.
                     self.scans[projectID] = nil
@@ -218,7 +218,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
                 switch outcome {
                 case .scanned(let scan):
                     self.setScan(projectID, path: root, .scanned(scan, at: Date(), envName: envName))
-                    Self.log.notice("[맵 스캔] 파일 \(scan.files.count) · 정의 \(scan.nodeCount) · 부분 실패 \(scan.failedFiles.count) · 제외 \(scan.excludedDirCount) · 시간 \(String(format: "%.2f", elapsed), privacy: .public)초 · Python \(scan.pythonVersion, privacy: .public) · root=\(scan.root, privacy: .public)")
+                    Self.log.notice("[맵 스캔] \(MapPresentation.scanCountsText(scan), privacy: .public) · 시간 \(String(format: "%.2f", elapsed), privacy: .public)초 · Python \(scan.pythonVersion, privacy: .public) · root=\(scan.root, privacy: .public)")
                 case .failed(let message):
                     self.setScan(projectID, path: root, .failed(message: message, at: Date()))
                     Self.log.notice("[맵 스캔 실패] \(message, privacy: .public)")
@@ -254,7 +254,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
               let envID = model.selectedEnvID,
               MapSessionRules.modelIsCurrent(modelRunID: current.runID, liveRunID: snapshot.runIDs[envID]),
               let outcome = snapshot.results[envID],
-              let env = project?.environments.first(where: { $0.id == envID }) else { NSSound.beep(); return }
+              let env = project?.environment(id: envID) else { NSSound.beep(); return }
         let runID = snapshot.runIDs[envID] ?? "unknown"
         guard let plan = MapReplay.plan(runID: runID, envID: envID, envName: env.name, outcome: outcome,
                                         source: snapshot.sources[envID], match: match) else { NSSound.beep(); return }
@@ -338,7 +338,7 @@ final class MapWindowModel: ObservableObject {
     var onSkipReplay: () -> Void = {}
 
     func toggleFile(_ id: String) {
-        if expandedFiles.contains(id) { expandedFiles.remove(id) } else { expandedFiles.insert(id) }
+        expandedFiles.toggle(id)
     }
 }
 
@@ -418,7 +418,7 @@ struct MapRootView: View {
         Text(map.legendText).font(.caption).foregroundStyle(.secondary)
         HStack(spacing: 8) {
             Text(map.scanText).font(.caption)
-                .foregroundStyle(map.scanTone == .idle ? Color.secondary : toneColor(map.scanTone))
+                .foregroundStyle(toneColor(map.scanTone))
                 .lineLimit(2)
             Spacer()
             Button(map.scanButtonTitle) { model.onRescan() }
@@ -427,7 +427,7 @@ struct MapRootView: View {
                 .help(map.scanBlockedText ?? "파일을 읽기만 하고 실행하지 않습니다.")
         }
         if let blocked = map.scanBlockedText {
-            Text(blocked).font(.caption).foregroundStyle(Color(nsColor: .systemOrange))
+            Text(blocked).font(.caption).foregroundStyle(toneColor(.attention))
                 .fixedSize(horizontal: false, vertical: true)
         }
         HStack(spacing: 8) {
@@ -469,7 +469,7 @@ struct MapRootView: View {
             Spacer()
         }
         if let note = model.replayNote {
-            Text(note).font(.caption).foregroundStyle(Color(nsColor: .systemOrange))
+            Text(note).font(.caption).foregroundStyle(toneColor(.attention))
         }
     }
 
@@ -522,16 +522,13 @@ struct MapRootView: View {
             if row.depth > 0 { Color.clear.frame(width: CGFloat(row.depth) * 16, height: 1) }
             if row.kind == .file {
                 Button { model.toggleFile(row.id) } label: {
-                    Image(systemName: model.expandedFiles.contains(row.id) ? "chevron.down" : "chevron.right")
-                        .font(.caption2).frame(width: 12)
+                    DisclosureChevron(isExpanded: model.expandedFiles.contains(row.id), font: .caption2, width: 12)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(model.expandedFiles.contains(row.id) ? "\(row.title) 접기" : "\(row.title) 펼치기")
             }
             Image(systemName: Self.icon(row.kind)).font(.caption)
-            Text(row.title).font(.system(size: 12, design: .monospaced))
-                .lineLimit(1).truncationMode(.middle).help(row.id)
-                .textSelection(.enabled)
+            NodeIDText(row.title, size: 12, help: row.id)
             if let line = row.lineText { Text(line).font(.caption) }
             ForEach(row.staticTags, id: \.self) { Text($0).font(.caption2) }
             if let problem = row.fileProblem {
@@ -570,17 +567,17 @@ struct MapRootView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 3) {
                 if let title = map.partialFailureTitle {
-                    Text(title).font(.caption.weight(.semibold)).foregroundStyle(Color(nsColor: .systemOrange))
+                    Text(title).font(.caption.weight(.semibold)).foregroundStyle(toneColor(.attention))
                     lines(map.partialFailures)
                 }
                 lines(map.unreadFiles)
-                if let text = map.truncatedText { note(text) }
-                if let text = map.excludedText { note(text) }
+                if let text = map.truncatedText { NoteText(text) }
+                if let text = map.excludedText { NoteText(text) }
                 if let title = map.unmatchedTitle {
                     Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     lines(map.unmatched)
                 }
-                ForEach(Array(map.notes.enumerated()), id: \.offset) { _, text in note(text) }
+                NoteList(map.notes)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
@@ -590,13 +587,8 @@ struct MapRootView: View {
 
     private func lines(_ items: [String]) -> some View {
         ForEach(Array(items.enumerated()), id: \.offset) { _, text in
-            Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle).help(text).padding(.leading, 8)
+            NodeIDText(text, selectable: false).foregroundStyle(.secondary).padding(.leading, 8)
         }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     static func icon(_ kind: MapRowKind) -> String {
@@ -608,11 +600,6 @@ struct MapRootView: View {
     }
 
     /// 메뉴 막대 그림과 같은 파일. 번들에 없으면(swift run) 발자국 기호.
-    static let foxImage: NSImage = {
-        for (name, ext) in [("mascot-fox-menubar", "svg"), ("mascot-fox-menubar@2x", "png")] {
-            if let url = Bundle.main.url(forResource: name, withExtension: ext),
-               let image = NSImage(contentsOf: url), image.isValid { return image }
-        }
-        return NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "재생 위치") ?? NSImage()
-    }()
+    static let foxImage: NSImage = Mascot.loadImage()
+        ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "재생 위치") ?? NSImage()
 }

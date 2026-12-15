@@ -1,0 +1,236 @@
+{
+  "excluded_dir_count": 1,
+  "excluded_dirs": [
+    {
+      "path": "fake_venv",
+      "reason": "virtualenv"
+    }
+  ],
+  "files": [
+    {
+      "bytes": 166,
+      "error": {
+        "line": 4
+      },
+      "is_test_file": false,
+      "lines": 5,
+      "nodes": [],
+      "path": "drafts/broken_syntax.py",
+      "status": "syntax_error"
+    },
+    {
+      "bytes": 571,
+      "error": null,
+      "is_test_file": false,
+      "lines": 23,
+      "nodes": [
+        {
+          "decorators": [],
+          "end_line": 8,
+          "id": "shop.py::price_with_tax",
+          "is_async": false,
+          "kind": "function",
+          "line": 7,
+          "name": "price_with_tax",
+          "parent": null,
+          "start_line": 7,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 12,
+          "id": "shop.py::apply_coupon",
+          "is_async": false,
+          "kind": "function",
+          "line": 11,
+          "name": "apply_coupon",
+          "parent": null,
+          "start_line": 11,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 23,
+          "id": "shop.py::Cart",
+          "is_async": false,
+          "kind": "class",
+          "line": 15,
+          "name": "Cart",
+          "parent": null,
+          "start_line": 15,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 17,
+          "id": "shop.py::Cart::__init__",
+          "is_async": false,
+          "kind": "method",
+          "line": 16,
+          "name": "__init__",
+          "parent": "shop.py::Cart",
+          "start_line": 16,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 20,
+          "id": "shop.py::Cart::add",
+          "is_async": false,
+          "kind": "method",
+          "line": 19,
+          "name": "add",
+          "parent": "shop.py::Cart",
+          "start_line": 19,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 23,
+          "id": "shop.py::Cart::total",
+          "is_async": false,
+          "kind": "method",
+          "line": 22,
+          "name": "total",
+          "parent": "shop.py::Cart",
+          "start_line": 22,
+          "test_like": false
+        }
+      ],
+      "path": "shop.py",
+      "status": "ok"
+    },
+    {
+      "bytes": 278,
+      "error": null,
+      "is_test_file": true,
+      "lines": 11,
+      "nodes": [
+        {
+          "decorators": [
+            "pytest.fixture"
+          ],
+          "end_line": 7,
+          "id": "test_inventory.py::stock",
+          "is_async": false,
+          "kind": "function",
+          "line": 6,
+          "name": "stock",
+          "parent": null,
+          "start_line": 5,
+          "test_like": false
+        },
+        {
+          "decorators": [],
+          "end_line": 11,
+          "id": "test_inventory.py::test_stock_lookup",
+          "is_async": false,
+          "kind": "function",
+          "line": 10,
+          "name": "test_stock_lookup",
+          "parent": null,
+          "start_line": 10,
+          "test_like": true
+        }
+      ],
+      "path": "test_inventory.py",
+      "status": "ok"
+    },
+    {
+      "bytes": 967,
+      "error": null,
+      "is_test_file": true,
+      "lines": 32,
+      "nodes": [
+        {
+          "decorators": [],
+          "end_line": 8,
+          "id": "test_shop.py::test_price_with_tax",
+          "is_async": false,
+          "kind": "function",
+          "line": 7,
+          "name": "test_price_with_tax",
+          "parent": null,
+          "start_line": 7,
+          "test_like": true
+        },
+        {
+          "decorators": [
+            "pytest.mark.parametrize"
+          ],
+          "end_line": 14,
+          "id": "test_shop.py::test_apply_coupon",
+          "is_async": false,
+          "kind": "function",
+          "line": 12,
+          "name": "test_apply_coupon",
+          "parent": null,
+          "start_line": 11,
+          "test_like": true
+        },
+        {
+          "decorators": [],
+          "end_line": 27,
+          "id": "test_shop.py::TestCart",
+          "is_async": false,
+          "kind": "class",
+          "line": 17,
+          "name": "TestCart",
+          "parent": null,
+          "start_line": 17,
+          "test_like": true
+        },
+        {
+          "decorators": [],
+          "end_line": 21,
+          "id": "test_shop.py::TestCart::test_add_item",
+          "is_async": false,
+          "kind": "method",
+          "line": 18,
+          "name": "test_add_item",
+          "parent": "test_shop.py::TestCart",
+          "start_line": 18,
+          "test_like": true
+        },
+        {
+          "decorators": [],
+          "end_line": 27,
+          "id": "test_shop.py::TestCart::test_total",
+          "is_async": false,
+          "kind": "method",
+          "line": 23,
+          "name": "test_total",
+          "parent": "test_shop.py::TestCart",
+          "start_line": 23,
+          "test_like": true
+        },
+        {
+          "decorators": [
+            "pytest.mark.skip"
+          ],
+          "end_line": 32,
+          "id": "test_shop.py::test_refund",
+          "is_async": false,
+          "kind": "function",
+          "line": 31,
+          "name": "test_refund",
+          "parent": null,
+          "start_line": 30,
+          "test_like": true
+        }
+      ],
+      "path": "test_shop.py",
+      "status": "ok"
+    }
+  ],
+  "limits": {
+    "max_excluded_listed": 200,
+    "max_file_bytes": 1000000,
+    "max_files": 3000,
+    "max_nodes": 30000
+  },
+  "python_version": "<PYTHON>",
+  "root": "<ROOT>",
+  "truncated": null,
+  "version": 1
+}

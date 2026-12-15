@@ -34,7 +34,7 @@ public enum CharacterPose: String, CaseIterable, Equatable {
 
 public struct CharacterState: Equatable {
     public var pose: CharacterPose
-    /// 팝오버 행 문구와 같다. 모든 포즈에 있고, 갸웃 포즈는 이 글씨로 어떤 상태인지 구분한다.
+    /// 팝오버 행 문구와 같다. 갸웃 포즈는 이 글씨로 상태를 구분한다.
     public var label: String
     /// 클릭으로 팝오버를 열 때 이 환경을 선택한다. 대기(idle)면 nil.
     public var envID: String?
@@ -77,10 +77,10 @@ public enum CharacterPresentation {
 
     /// 등록에서 빠진 환경의 실행·결과는 따르지 않는다(제거한 환경 결과가 남아 보이지 않게).
     /// 우선순위: 살아 있음을 확인한 실행(가장 나중에 시작한 것), 없으면 끝난 결과와 상태 확인 불가 실행 중 가장 나중 것.
-    /// 상태 확인 불가 실행(구버전 플러그인, pid 없음)을 달리기로 보이지 않는 이유: 이미 끝났을 수도 있다.
+    /// 상태 확인 불가 실행(구버전 플러그인, pid 없음)은 이미 끝났을 수 있어 달리기로 보이지 않는다.
     public static func state(registry: Registry, snapshot: RunSnapshot) -> CharacterState {
         let index = registry.environmentIndex()
-        // 이 묶음에 든 앱 실행과 결과는 낱개 후보에서 빼고 묶음 후보 하나로 센다.
+        // 묶음에 든 앱 실행과 결과는 낱개가 아니라 묶음 후보 하나로 센다.
         let groups = snapshot.batches.filter { isGroup($0.value, registered: index) }
         return liveState(index: index, groups: groups, snapshot: snapshot)
             ?? latestFinishedState(index: index, groups: groups, snapshot: snapshot)
@@ -323,7 +323,7 @@ public enum CharacterPage {
     /// 상태 글씨를 모든 포즈에 보이려고 넓혔다. 긴 행 문구도 대부분 한 줄에 들어간다.
     public static let windowWidth = 168
 
-    /// 빠진 포즈는 빈 템플릿이 되어 상태 글씨만 보인다. 에셋이 번들에 없어도 앱이 멈추지 않게 하려는 것이다.
+    /// 빠진 포즈는 빈 템플릿이 되어 상태 글씨만 보인다. 에셋이 번들에 없어도 앱은 멈추지 않는다.
     public static func html(svgs: [CharacterPose: String]) -> String {
         let templates = CharacterPose.allCases.map { pose in
             "<template id=\"pose-\(pose.rawValue)\">\(svgs[pose] ?? "")</template>"
@@ -333,7 +333,7 @@ public enum CharacterPage {
         <html><head><meta charset="utf-8">
         <style>
           html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-          /* 사용자가 글씨나 그림을 드래그해 선택하지 못하게 한다(창 끌기는 앱 쪽 투명 뷰가 처리한다). */
+          /* 글씨·그림 드래그 선택을 막는다. 창 끌기는 앱 쪽 투명 뷰가 맡는다. */
           body { -webkit-user-select: none; user-select: none; cursor: default; }
           #stage { position: absolute; left: 0; right: 0; top: 0; bottom: \(labelHeight)px;
                    display: flex; align-items: flex-end; justify-content: center; }
@@ -350,7 +350,7 @@ public enum CharacterPage {
         \(templates)
         <script>
           var currentKey = null;
-          // 포즈를 바꾼다. key가 같으면 그림을 그대로 두고 글씨만 고친다(재생 중인 애니메이션을 끊지 않기 위함).
+          // key가 같으면 그림은 두고 글씨만 고친다. 재생 중인 애니메이션을 끊지 않는다.
           function setPose(pose, label, key) {
             if (key !== currentKey) {
               currentKey = key;

@@ -1,0 +1,24 @@
+{
+  "statuses": [
+    "passed",
+    "failed",
+    "error",
+    "skipped",
+    "xfailed",
+    "xpassed",
+    "incomplete"
+  ],
+  "states": [
+    "running",
+    "incomplete",
+    "collection_error",
+    "interrupted",
+    "no_tests",
+    "completed"
+  ],
+  "verdicts": [
+    "passed",
+    "failed",
+    "attention"
+  ]
+}

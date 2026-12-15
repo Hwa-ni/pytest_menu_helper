@@ -18,44 +18,43 @@ public enum ComparisonCell: Equatable {
     /// 집계기가 새로 만든 모르는 status. 그대로 보여 주고 통과로 세지 않는다.
     case other(String)
 
+    /// status 문자열과 칸의 대응표. init(status:)와 countEntry가 함께 쓴다.
+    /// not_run은 건수 표의 키일 뿐 테스트 status로 오지 않아 init(status:)에서는 .other로 둔다.
+    private static let keyed: [(key: String, cell: ComparisonCell)] = [
+        ("passed", .passed), ("failed", .failed), ("error", .error), ("skipped", .skipped),
+        ("xfailed", .xfailed), ("xpassed", .xpassed), ("incomplete", .incomplete), ("not_run", .notRun),
+    ]
+
     /// 모르는 값은 other로 남긴다(통과로 오인하지 않게).
     public init(status: String) {
-        switch status {
-        case "passed": self = .passed
-        case "failed": self = .failed
-        case "error": self = .error
-        case "skipped": self = .skipped
-        case "xfailed": self = .xfailed
-        case "xpassed": self = .xpassed
-        case "incomplete": self = .incomplete
-        default: self = .other(status)
+        if status != "not_run", let hit = Self.keyed.first(where: { $0.key == status }) {
+            self = hit.cell
+        } else {
+            self = .other(status)
         }
     }
 
-    /// 팝오버 세부 건수와 같은 말을 쓴다.
+    /// 건수 표(ResultPresentation.countOrder)에 있는 칸은 표의 라벨과 색을 쓴다. 팝오버 건수 칸과 같은 말이 된다.
+    private var countEntry: (label: String, tone: StatusTone)? {
+        guard let key = Self.keyed.first(where: { $0.cell == self })?.key else { return nil }
+        return ResultPresentation.countMeta[key]
+    }
+
     public var label: String {
         switch self {
-        case .passed: return "통과"
-        case .failed: return "실패"
-        case .error: return "오류"
-        case .skipped: return "skip"
-        case .xfailed: return "xfail"
-        case .xpassed: return "xpass"
-        case .incomplete: return "미완료"
-        case .notRun: return "미실행"
         case .absent: return "없음"
         case .collectionError: return "수집 오류"
         case .other(let s): return s
+        default: return countEntry?.label ?? "-"
         }
     }
 
-    /// 실패·오류·수집 오류는 빨강, 시작 못 함·없음은 중립, 나머지는 주의.
     public var tone: StatusTone {
         switch self {
-        case .passed: return .passed
-        case .failed, .error, .collectionError: return .failed
-        case .skipped, .xfailed, .xpassed, .incomplete, .other: return .attention
-        case .notRun, .absent: return .idle
+        case .absent: return .idle
+        case .collectionError: return .failed
+        case .other: return .attention
+        default: return countEntry?.tone ?? .attention
         }
     }
 }
@@ -157,7 +156,7 @@ public enum EnvComparison {
     static func column(env: PMHEnvironment, check: EnvCheck?, snapshot: RunSnapshot, selected: Bool,
                        now: Date, timeZone: TimeZone) -> ComparisonColumn {
         let python = ResultPresentation.pythonLabel(check)
-        let source = snapshot.sources[env.id] == .terminal ? "터미널" : "앱"
+        let source = (snapshot.sources[env.id] ?? .app).label
         let finished = snapshot.finishedAt[env.id].map { finishedText($0, now: now, timeZone: timeZone) } ?? "끝난 시각 모름"
         return ComparisonColumn(id: env.id, name: env.name, pythonText: python, sourceText: source,
                                 finishedText: finished, isSelected: selected)
@@ -184,24 +183,9 @@ public enum EnvComparison {
             if keyInfo[key] == nil { keyInfo[key] = (nodeid, occurrence); order.append(key) }
         }
         for summary in summaries {
-            var map: [String: ComparisonCell] = [:]
-            // not_run에는 반복 번호가 없어 같은 nodeid의 몇 번째인지 여기서 센다.
-            var seen: [String: Int] = [:]
-            for test in summary.tests {
-                let key = "\(test.nodeid)#\(test.occurrence)"
-                map[key] = ComparisonCell(status: test.status)
-                seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
-                remember(key, test.nodeid, test.occurrence)
-            }
-            for nodeid in summary.notRun {
-                // 집계기는 tests와 not_run이 겹치지 않게 준다. 그래도 겹치면 실제로 보고된 결과가 더 정확하므로 덮어쓰지 않는다.
-                let occurrence = (seen[nodeid] ?? 0) + 1
-                seen[nodeid] = occurrence
-                let key = "\(nodeid)#\(occurrence)"
-                if map[key] == nil { map[key] = .notRun }
-                remember(key, nodeid, occurrence)
-            }
-            cellMaps.append(map)
+            let numbered = TestKey.cells(tests: summary.tests, notRun: summary.notRun)
+            for item in numbered.order { remember(item.key, item.nodeid, item.occurrence) }
+            cellMaps.append(numbered.cells)
         }
         let errorSets: [[String]] = summaries.map { $0.collectionErrors.compactMap(\.nodeid) }
 
@@ -227,17 +211,15 @@ public enum EnvComparison {
     }
 
     /// 수집 오류 nodeid는 파일, 폴더, 루트("")다. 테스트 nodeid의 파일 부분과 같거나 그 폴더 아래면 덮는다.
-    /// 끝에 "/"를 붙여 비교해 "tests"가 "tests_other/test_b.py"에 맞지 않게 한다.
+    /// "tests"가 "tests_other/test_b.py"에 맞지 않는 것은 PathTools.isInside가 맡는다.
     static func covers(error: String, nodeid: String) -> Bool {
         if error.isEmpty || error == "." { return true }
         let file = nodeid.components(separatedBy: "::").first ?? nodeid
-        if file == error || nodeid == error { return true }
-        let folder = error.hasSuffix("/") ? error : error + "/"
-        return file.hasPrefix(folder)
+        return nodeid == error || PathTools.isInside(file, folder: error)
     }
 
     /// 모르는 값(nil)을 "인수 없음"([])으로 보지 않는다. 그러면 -k로 돌린 옛 실행을 같은 조건이라고 잘못 말한다.
-    /// 그렇다고 경고를 띄우면 조건이 같아도 늘 떠서 따로 안내만 한다.
+    /// 경고 대신 안내만 한다. 경고로 띄우면 조건이 같아도 늘 뜬다.
     static func argsDifference(_ args: [[String]?], names: [String]) -> (differ: Bool, unknownNote: String?) {
         let known = args.compactMap { $0 }
         let differ = Set(known).count > 1

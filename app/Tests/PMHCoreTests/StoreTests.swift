@@ -8,6 +8,7 @@ import Testing
         let out = store.load()
         #expect(out.registry.projects.isEmpty)
         #expect(out.warning == nil)
+        #expect(out.writable)
     }
 
     @Test func saveThenLoadRoundTrips() throws {
@@ -19,6 +20,7 @@ import Testing
         let out = store.load()
         #expect(out.registry == reg)
         #expect(out.warning == nil)
+        #expect(out.writable)
     }
 
     @Test func fileUsesDocumentedKeys() throws {
@@ -37,6 +39,8 @@ import Testing
         let out = store.load()
         #expect(out.registry.projects.isEmpty)
         #expect(out.warning != nil)
+        // 옮겨 두었으니 저장해도 원본을 잃지 않는다.
+        #expect(out.writable)
         // 원본은 보존되고, 다음 저장이 깨진 파일을 덮어쓰지 않는다.
         let broken = file.appendingPathExtension("broken")
         #expect(try String(contentsOf: broken) == "{ not json")
@@ -58,12 +62,39 @@ import Testing
         let out = ProjectStore(fileURL: file).load()
         #expect(out.registry.projects.isEmpty)
         #expect(out.warning != nil)
+        // 읽지 못한 원본을 빈 목록으로 덮어쓰면 등록을 잃는다.
+        #expect(!out.writable)
     }
 
     @Test func newerVersionIsNotOverwrittenSilently() throws {
         let file = tempDir().appendingPathComponent("projects.json")
         try "{\"version\":99,\"projects\":[]}".write(to: file, atomically: true, encoding: .utf8)
-        #expect(ProjectStore(fileURL: file).load().warning != nil)
+        let out = ProjectStore(fileURL: file).load()
+        #expect(out.warning != nil)
+        #expect(!out.writable)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func brokenFileThatCannotBeMovedIsNotWritable() throws {
+        let dir = tempDir()
+        let file = dir.appendingPathComponent("projects.json")
+        try "{ not json".write(to: file, atomically: true, encoding: .utf8)
+        // 폴더를 읽기 전용으로 두면 파일은 읽히지만 .broken으로 옮길 수 없다.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        let out = ProjectStore(fileURL: file).load()
+        #expect(out.registry.projects.isEmpty)
+        #expect(out.warning?.contains("원본을 옮기지 못했습니다") == true)
+        #expect(!out.writable)
+        #expect(try String(contentsOf: file) == "{ not json")
+    }
+
+    @Test func defaultFileSitsNextToHistory() {
+        let base = AppPaths.defaultBase
+        #expect(ProjectStore.defaultFileURL.path == base.appendingPathComponent("projects.json").path)
+        #expect(ProjectStore.defaultFileURL.path.hasSuffix("Library/Application Support/pytest-menu-helper/projects.json"))
+        #expect(AppPaths(base: base).projectsFile.deletingLastPathComponent().path
+                == AppPaths(base: base).historyFile.deletingLastPathComponent().path)
     }
 
     @Test func projectNameIsLastPathComponent() {

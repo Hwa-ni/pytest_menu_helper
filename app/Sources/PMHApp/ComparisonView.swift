@@ -11,7 +11,7 @@ struct ComparisonView: View {
     /// "수집 오류"가 한 줄에 들어가는 폭.
     private static let cellWidth: CGFloat = 72
     /// 수백 건이 다르면 팝오버가 느려지므로 나머지는 수만 적는다.
-    private static let maxRows = 50
+    private static let maxRows = ResultPresentation.attentionMaxShown
 
     let comparison: EnvComparisonModel
     @ObservedObject var model: PopoverViewModel
@@ -26,17 +26,14 @@ struct ComparisonView: View {
             }
             if let warning = comparison.warning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(Color(nsColor: .systemOrange))
+                    .font(.caption).foregroundStyle(toneColor(.attention))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(comparison.notes.enumerated()), id: \.offset) { _, note in
-                Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+            NoteList(comparison.notes)
             if comparison.columns.count >= 2 { table }
         }
     }
 
-    /// 늘 가로 스크롤 안에 둔다. 열이 3개뿐이어도 글자 길이에 따라 셋째 열이 잘릴 수 있다.
     private var table: some View {
         ScrollView(.horizontal, showsIndicators: true) { grid.padding(.bottom, 6) }
     }
@@ -79,8 +76,7 @@ struct ComparisonView: View {
                 GridRow {
                     Button(action: { model.toggleComparisonSame() }) {
                         HStack(spacing: 4) {
-                            Image(systemName: model.comparisonSameExpanded ? "chevron.down" : "chevron.right")
-                                .font(.caption2)
+                            DisclosureChevron(isExpanded: model.comparisonSameExpanded, font: .caption2)
                             Text(same).font(.caption)
                         }
                         .foregroundStyle(.secondary)
@@ -92,6 +88,12 @@ struct ComparisonView: View {
                 }
                 if model.comparisonSameExpanded {
                     ForEach(comparison.sameRows.prefix(Self.maxRows)) { row in rowView(row) }
+                    if let more = ResultPresentation.moreText(hidden: comparison.sameRows.count - Self.maxRows) {
+                        GridRow {
+                            Text(more).font(.caption).foregroundStyle(.secondary)
+                                .gridCellColumns(comparison.columns.count + 1)
+                        }
+                    }
                 }
             }
         }
@@ -99,14 +101,10 @@ struct ComparisonView: View {
 
     private func rowView(_ row: ComparisonRow) -> some View {
         GridRow {
-            Text(row.title).font(.system(size: 11, design: .monospaced))
-                .lineLimit(1).truncationMode(.middle)
-                .frame(width: Self.nameWidth, alignment: .leading)
-                .help(row.title)
-                .textSelection(.enabled)
+            NodeIDText(row.title, width: Self.nameWidth)
             ForEach(Array(row.cells.enumerated()), id: \.offset) { _, cell in
                 Text(cell.label).font(.caption).lineLimit(1)
-                    .foregroundStyle(cell.tone == .idle ? Color.secondary : toneColor(cell.tone))
+                    .foregroundStyle(toneColor(cell.tone))
                     .frame(minWidth: Self.cellWidth, alignment: .leading)
             }
         }

@@ -87,7 +87,7 @@ public enum NotificationPresentation {
         // 출처 표시는 이름 뒤에 붙인다. "실패 1 · fastapi_demo / pmh-3.13 · 터미널"이 더 읽기 쉽다.
         let head = ResultPresentation.outcomeStatus(outcome).text
         var title = "\(head) · \(project.name) / \(env.name)"
-        if source == .terminal { title += " · 터미널" }
+        if source == .terminal { title += " · " + RunSource.terminal.label }
 
         // 건수가 없는 결과는 결과 제목 전체를 쓴다. 머리말만 남기면 이유가 사라진다.
         var first: String

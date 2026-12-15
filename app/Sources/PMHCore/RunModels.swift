@@ -223,17 +223,13 @@ public struct RunSummary: Equatable, Decodable {
         }
     }
 
-    /// 통과·실패는 항상, 나머지는 0이 아닐 때만 보인다.
+    /// 통과·실패는 항상, 나머지는 0이 아닐 때만 보인다. 순서와 라벨은 팝오버 건수 칸과 같다(ResultPresentation.countOrder).
     public var countsText: String {
-        func n(_ key: String) -> Int { counts[key] ?? 0 }
-        var parts = ["통과 \(n("passed"))", "실패 \(n("failed"))"]
-        for (key, label) in [("error", "오류"), ("skipped", "skip"), ("xfailed", "xfail"),
-                             ("xpassed", "xpass"), ("incomplete", "미완료"),
-                             // not_run: 수집됐지만 시작도 못 한 테스트(중지·-x 등)
-                             ("not_run", "미실행")] where n(key) > 0 {
-            parts.append("\(label) \(n(key))")
-        }
-        return parts.joined(separator: " · ")
+        ResultPresentation.countOrder.compactMap { item -> String? in
+            let n = counts[item.key] ?? 0
+            let always = item.key == "passed" || item.key == "failed"
+            return always || n > 0 ? "\(item.label) \(n)" : nil
+        }.joined(separator: " · ")
     }
 }
 
@@ -445,5 +441,66 @@ public enum RunEligibility {
             return p.message
         }
         return nil
+    }
+}
+
+// MARK: 테스트 키
+
+/// 키 "nodeid#반복 번호"의 재료. 집계 결과(TestResult)와 이력 기록(RecordedTest)이 따른다.
+protocol KeyedTest {
+    var nodeid: String { get }
+    var occurrence: Int { get }
+    var status: String { get }
+}
+
+extension TestResult: KeyedTest {}
+extension RecordedTest: KeyedTest {}
+
+/// 한 실행 안의 테스트 하나. test가 nil이면 not_run(수집됐지만 시작 못 함)이다.
+struct NumberedCase<T> {
+    let key: String
+    let nodeid: String
+    let occurrence: Int
+    let test: T?
+}
+
+/// 환경 비교·실행 이력·프로젝트 맵·진행률·실패 목록이 같은 키를 써야 서로 맞는다.
+enum TestKey {
+    static func make(nodeid: String, occurrence: Int) -> String { "\(nodeid)#\(occurrence)" }
+
+    /// tests 순서 뒤에 not_run 순서. not_run에는 반복 번호가 없어 같은 nodeid의 tests 최대 번호 다음부터 센다.
+    /// 같은 키가 두 번 나와도 거르지 않는다. 거를지는 부르는 쪽이 정한다(맵은 실행 순서를 그대로 보인다).
+    static func cases<T: KeyedTest>(tests: [T], notRun: [String]) -> [NumberedCase<T>] {
+        var seen: [String: Int] = [:]
+        var result = tests.map { test -> NumberedCase<T> in
+            seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
+            return NumberedCase(key: make(nodeid: test.nodeid, occurrence: test.occurrence),
+                                nodeid: test.nodeid, occurrence: test.occurrence, test: test)
+        }
+        for nodeid in notRun {
+            let occurrence = (seen[nodeid] ?? 0) + 1
+            seen[nodeid] = occurrence
+            result.append(NumberedCase(key: make(nodeid: nodeid, occurrence: occurrence),
+                                       nodeid: nodeid, occurrence: occurrence, test: nil))
+        }
+        return result
+    }
+
+    /// 키별 칸과 키가 처음 나온 순서(같은 키는 한 번). 집계기는 tests와 not_run이 겹치지 않게 주지만,
+    /// 겹치면 실제로 보고된 tests 값이 더 정확하므로 not_run이 덮어쓰지 않는다.
+    static func cells<T: KeyedTest>(tests: [T], notRun: [String])
+        -> (order: [NumberedCase<T>], cells: [String: ComparisonCell]) {
+        var cells: [String: ComparisonCell] = [:]
+        var order: [NumberedCase<T>] = []
+        var listed = Set<String>()
+        for item in cases(tests: tests, notRun: notRun) {
+            if let test = item.test {
+                cells[item.key] = ComparisonCell(status: test.status)
+            } else if cells[item.key] == nil {
+                cells[item.key] = .notRun
+            }
+            if listed.insert(item.key).inserted { order.append(item) }
+        }
+        return (order, cells)
     }
 }

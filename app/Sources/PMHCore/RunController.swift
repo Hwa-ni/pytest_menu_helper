@@ -28,8 +28,8 @@ public final class RunController {
     private var state = RunSnapshot()
     /// work 큐에서만 읽고 쓴다(잠금 없음).
     private var contexts: [String: Context] = [:]
-    /// `lock`으로 보호한다. work 큐 전용인 `contexts`와 따로 두는 이유: 앱 종료 때 메인 스레드가
-    /// work 큐(집계 중이면 최대 30초)를 기다리지 않고 바로 신호를 보내야 한다.
+    /// `lock`으로 보호한다. work 큐 전용인 `contexts`와 따로 두어, 앱 종료 때 메인 스레드가
+    /// work 큐(집계 중이면 최대 30초)를 기다리지 않고 바로 신호를 보낸다.
     private var runningProcesses: [String: Process] = [:]
     /// 먼저 넣은 것이 앞. `lock`으로 보호한다. 각 항목은 state.actives에 .queued로도 들어 있다.
     private var pending: [PendingRun] = []
@@ -227,7 +227,7 @@ public final class RunController {
 
     /// 보통 pytest가 중단 이벤트를 남기고 끝나기에 충분하다.
     public static let terminationWait: TimeInterval = 2.5
-    /// 메인 스레드를 오래 막지 않기 위한 상한.
+    /// 메인 스레드를 오래 막지 않게 둔 상한.
     public static let maxTerminationWait: TimeInterval = 5
     static let killWait: TimeInterval = 0.5
 
@@ -266,7 +266,7 @@ public final class RunController {
 
     // launchOrderRule: start·startAll·complete 모두 "실행 중"을 적는 잠금 구간 안에서 launch를 work 큐에 넣는다.
     // 그러면 stop(envID:)가 실행 중 표시를 본 순간 launch가 이미 큐에 있어, 중지 작업이 언제나 launch 다음에 돈다.
-    // "띄우기 전 중지 요청" 집합을 따로 두지 않은 이유: 비우는 시점마다 관리할 곳이 늘어난다.
+    // "띄우기 전 중지 요청" 집합은 두지 않는다. 비우는 시점마다 관리할 곳이 늘어난다.
 
     /// 실패하면 그 환경만 launchFailed로 끝낸다.
     private func launch(_ request: PendingRun) {
@@ -335,7 +335,7 @@ public final class RunController {
     }
 
     /// 파일이 아직 없으면 실패가 아니라 "수집 대기"로 둔다.
-    /// 실행 ID가 같을 때만 바꾼다. 같은 환경의 다음 실행을 건드리지 않기 위함이다.
+    /// 같은 환경의 다음 실행을 건드리지 않게 실행 ID가 같을 때만 바꾼다.
     private func poll(_ ctx: Context) {
         for line in ctx.tail.read() { ctx.progress.ingest(line) }
         let phase: RunPhase = ctx.progress.matchedEvents > 0
@@ -348,9 +348,9 @@ public final class RunController {
     }
 
     /// 순서가 중요하다: 다른 run_id 섞임, 이벤트 없음, 종료 이벤트 없음, 그다음에야 집계기.
-    /// 종료 이벤트 없는 실행을 집계기에 넘기지 않는 이유: 강제 종료로 마지막 줄이 잘려 집계가 오류를 낼 수 있다.
+    /// 종료 이벤트 없는 실행은 집계기에 넘기지 않는다. 강제 종료로 마지막 줄이 잘려 집계가 오류를 낼 수 있다.
     private func finish(_ ctx: Context, pythonPath: String) {
-        // 같은 객체일 때만 지운다. 같은 실행 ID의 다른 참조를 지우지 않도록.
+        // 같은 실행 ID의 다른 참조를 지우지 않게 같은 객체일 때만 지운다.
         lock.lock()
         if runningProcesses[ctx.runID] === ctx.process { runningProcesses[ctx.runID] = nil }
         lock.unlock()

@@ -217,7 +217,7 @@ public enum ProjectScanner {
     public static let scriptName = "pmh_scan"
     public static let minPython = [3, 9]
 
-    public static let timeoutText = "스캔이 20초 안에 끝나지 않았습니다. 폴더가 너무 크거나 느린 디스크일 수 있습니다."
+    public static let timeoutText = "스캔이 \(Int(timeout))초 안에 끝나지 않았습니다. 폴더가 너무 크거나 느린 디스크일 수 있습니다."
     public static let invalidOutputText = "스캔 결과를 해석하지 못했습니다."
     public static let checkingText = "환경 검사 중입니다. 검사가 끝나면 스캔할 수 있습니다."
     public static let scriptMissingText = "스캐너 파일(pmh_scan.py)이 앱에 없습니다. app/build.sh로 만든 앱에서 쓰세요."
@@ -237,7 +237,7 @@ public enum ProjectScanner {
     }
 
     public static func pythonTooOldText(_ version: String) -> String {
-        "Python \(version)은 스캔을 지원하지 않습니다. 3.9 이상인 환경을 고르세요."
+        "Python \(version)은 스캔을 지원하지 않습니다. \(Interpreter.versionText(minPython)) 이상인 환경을 고르세요."
     }
 
     /// -I: PYTHONPATH·사용자 site·스크립트 폴더를 빼 프로젝트 코드가 끼어들지 않게 한다. -B: .pyc를 쓰지 않는다.

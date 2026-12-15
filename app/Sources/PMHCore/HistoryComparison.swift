@@ -119,33 +119,10 @@ public enum HistoryComparison {
         }
     }
 
-    /// 키는 "nodeid#반복 번호"다. not_run에는 반복 번호가 없어 같은 nodeid가 몇 번째인지 세어 붙인다.
-    /// 이 규칙은 EnvComparison.rows와 같다. 9단계 코드를 고치지 않으려고 여기에 따로 둔다.
-    private static func cells(_ record: RunRecord) -> (order: [(key: String, nodeid: String, occurrence: Int)],
-                                                       cells: [String: ComparisonCell]) {
-        var map: [String: ComparisonCell] = [:]
-        var order: [(key: String, nodeid: String, occurrence: Int)] = []
-        var seen: [String: Int] = [:]
-        var listed = Set<String>()
-        for test in record.tests {
-            let key = "\(test.nodeid)#\(test.occurrence)"
-            map[key] = ComparisonCell(status: test.status)
-            seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
-            if listed.insert(key).inserted { order.append((key, test.nodeid, test.occurrence)) }
-        }
-        for nodeid in record.notRun {
-            let occurrence = (seen[nodeid] ?? 0) + 1
-            seen[nodeid] = occurrence
-            let key = "\(nodeid)#\(occurrence)"
-            // 같은 키로 이미 보고된 결과가 있으면 그쪽이 더 정확해 덮어쓰지 않는다.
-            if map[key] == nil { map[key] = .notRun }
-            if listed.insert(key).inserted { order.append((key, nodeid, occurrence)) }
-        }
-        return (order, map)
-    }
-
+    /// 키는 "nodeid#반복 번호"이고 not_run 번호 규칙은 환경 비교와 같은 TestKey에 있다.
     public static func diff(previous: RunRecord, current: RunRecord) -> HistoryDiff {
-        let old = cells(previous), new = cells(current)
+        let old = TestKey.cells(tests: previous.tests, notRun: previous.notRun)
+        let new = TestKey.cells(tests: current.tests, notRun: current.notRun)
         var entries: [HistoryEntry] = []
         for item in new.order {
             let from = old.cells[item.key] ?? .absent
@@ -195,10 +172,10 @@ public struct HistorySectionModel: Equatable {
 
 public enum HistoryPresentation {
     /// 테스트와 화면 확인이 이 문장들을 찾는다.
-    public static let emptyText = "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 앱을 다시 시작해도 유지됩니다."
-    /// 이력 파일을 읽지 못했거나 저장에 실패한 세션. 기록은 보이지만 재시작하면 사라진다.
-    public static let notSavingEmptyText = "아직 기록한 실행이 없습니다. 이력 파일 문제로 지금은 저장하지 않아, 앱을 다시 시작하면 이번 기록은 사라집니다."
-    public static let notSavingNote = "이력 파일 문제로 지금은 저장하지 않습니다. 앱을 다시 시작하면 이번 기록은 사라집니다."
+    public static let emptyText = "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 종료해도 유지됩니다."
+    /// 이력 파일을 읽지 못했거나 저장에 실패했을 때. 기록은 보이지만 종료하면 사라진다.
+    public static let notSavingEmptyText = "아직 기록한 실행이 없습니다. 이력 파일 문제로 지금은 저장하지 않아, 종료하면 이번 기록은 사라집니다."
+    public static let notSavingNote = "이력 파일 문제로 지금은 저장하지 않습니다. 종료하면 이번 기록은 사라집니다."
     public static let firstRunText = "비교하지 않음: 이 환경의 첫 기록입니다."
     public static let argsUnknownText = "비교하지 않음: 이번 실행의 실행 조건 기록이 없습니다(이전 형식 이벤트)."
     public static let environmentUnknownText = "비교하지 않음: 환경 정보(경로·Python·pytest 버전)를 알 수 없습니다."
@@ -228,7 +205,6 @@ public enum HistoryPresentation {
     }
 
     static func argsText(_ args: [String]) -> String { args.isEmpty ? "인수 없음" : args.joined(separator: " ") }
-    static func sourceText(_ source: RecordSource) -> String { source == .terminal ? "터미널" : "앱" }
 
     /// 이름 최대 nameLimit개와 " 외 k건".
     private static func nameList(_ names: [String]) -> String {
@@ -255,13 +231,13 @@ public enum HistoryPresentation {
         }
         func time(_ r: RunRecord) -> String { EnvComparison.finishedText(r.finishedAt, now: now, timeZone: timeZone) }
 
-        model.latestText = "마지막 기록: \(time(current)) · \(sourceText(current.source)) · \(current.statusText)"
+        model.latestText = "마지막 기록: \(time(current)) · \(current.source.label) · \(current.statusText)"
 
         let baseline = HistoryComparison.baseline(for: current, earlier: Array(records.dropLast()))
         switch baseline {
         case .found(let previous, let skippedNotCompleted, let skippedOtherArgs):
             let diff = HistoryComparison.diff(previous: previous, current: current)
-            model.scopeText = "비교 기준: \(time(previous)) 실행(\(sourceText(previous.source))) · 조건 \(argsText(previous.args ?? [])) · 비교한 테스트 \(diff.comparedCount)건"
+            model.scopeText = "비교 기준: \(time(previous)) 실행(\(previous.source.label)) · 조건 \(argsText(previous.args ?? [])) · 비교한 테스트 \(diff.comparedCount)건"
             fill(&model, diff: diff, skippedNotCompleted: skippedNotCompleted, skippedOtherArgs: skippedOtherArgs)
         case .currentNotCompleted(let text): model.scopeText = notCompletedText(text)
         case .firstRun: model.scopeText = firstRunText
@@ -279,7 +255,7 @@ public enum HistoryPresentation {
             let r = records[index]
             model.recent.append(HistoryRowModel(
                 id: r.runID,
-                text: "\(time(r)) · \(sourceText(r.source)) · \(r.statusText) · \(changeText(for: r, earlier: Array(records[..<index])))"))
+                text: "\(time(r)) · \(r.source.label) · \(r.statusText) · \(changeText(for: r, earlier: Array(records[..<index])))"))
         }
         return model
     }
@@ -297,8 +273,8 @@ public enum HistoryPresentation {
         model.recoveredCount = recoveries.count
         model.newFailures = Array(failures.prefix(max))
         model.recovered = Array(recoveries.prefix(max))
-        if failures.count > max { model.newFailuresMoreText = "\(failures.count - max)건 더 있음" }
-        if recoveries.count > max { model.recoveredMoreText = "\(recoveries.count - max)건 더 있음" }
+        model.newFailuresMoreText = ResultPresentation.moreText(hidden: failures.count - max)
+        model.recoveredMoreText = ResultPresentation.moreText(hidden: recoveries.count - max)
 
         var summary = "계속 실패 \(diff.count(.stillFailing)) · 계속 통과 \(diff.count(.stillPassing))"
         for (change, label) in [(HistoryChange.newTest, "새 테스트"), (.disappeared, "사라진 테스트"), (.excluded, "비교 제외")] {
@@ -317,7 +293,7 @@ public enum HistoryPresentation {
         }
         let excluded = diff.entries(.excluded)
         if !excluded.isEmpty {
-            // 같은 상태끼리(skip → skip)는 바뀐 것이 아니라 뺀다.
+            // 같은 상태끼리(skip과 skip)는 바뀐 것이 아니라 뺀다.
             let moved = excluded.filter { $0.previous.label != $0.current.label }
                 .map { "\($0.title)(\($0.previous.label) → \($0.current.label))" }
             model.notes.append(excludedNote + (moved.isEmpty ? "" : " 상태가 바뀐 것: \(nameList(moved))"))

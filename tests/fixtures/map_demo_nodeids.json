@@ -1,0 +1,10 @@
+[
+  "test_inventory.py::test_stock_lookup",
+  "test_shop.py::test_price_with_tax",
+  "test_shop.py::test_apply_coupon[HALF-50]",
+  "test_shop.py::test_apply_coupon[NONE-100]",
+  "test_shop.py::test_apply_coupon[BROKEN-0]",
+  "test_shop.py::TestCart::test_add_item",
+  "test_shop.py::TestCart::test_total",
+  "test_shop.py::test_refund"
+]

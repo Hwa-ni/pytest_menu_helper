@@ -1,57 +1,47 @@
 // 메뉴 막대 앱의 본체. 아이콘, 팝오버, 캐릭터, 알림, 등록 파일, 환경 검사, pytest 실행을 잇는다.
-// 아이콘 왼쪽 클릭은 팝오버, 오른쪽 클릭(또는 control+클릭)은 "종료" 하나만 있는 메뉴다. 다른 동작은 모두 팝오버에 있다.
+// 아이콘 왼쪽 클릭은 팝오버, 오른쪽 클릭(또는 control+클릭)은 "종료" 하나만 있는 메뉴다.
 // 실행 중인 환경과 그 프로젝트는 제거할 수 없다. 제거하면 그 행(■)이 사라지고 실행이 끝날 때까지 다른 ▶도 꺼진 채 남는다.
-// 화면에서 막고 동작 함수에서도 한 번 더 막는다.
-// 앱 실행 상태와 터미널 실행 상태를 RunSnapshot.merged로 합쳐 팝오버·캐릭터·알림에 같이 넘긴다.
-// 그래야 앱 ▶ 실행과 터미널 실행이 같은 규칙을 따른다.
-// 화면 자동화가 없어서 터미널 실행 감지와 캐릭터 포즈는 시스템 로그(category external, character)로 검증한다.
+// 화면과 동작 함수 양쪽에서 막는다.
+// 앱 실행과 터미널 실행 상태는 RunSnapshot.merged로 합쳐 팝오버·캐릭터·알림에 같이 넘겨, 두 실행이 같은 규칙을 따른다.
+// 화면 자동화가 없어 터미널 실행 감지와 캐릭터 포즈는 시스템 로그(category external, character)로 검증한다.
 
 import AppKit
 import os
 import PMHCore
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     /// 열 때만 statusItem에 잠깐 건다(showQuitMenu 참고).
     private let quitMenu = NSMenu()
-    /// 바깥을 누르면 닫힌다(.transient).
-    private let popover = NSPopover()
     private let popoverModel = PopoverViewModel()
-    /// 아이콘을 눌러 닫을 때 바로 다시 열리는 것을 막는 데 쓴다(togglePopover 참고).
-    private var popoverClosedAt: Date?
-    private var resignKeyObserver: NSObjectProtocol?
-    private let dismissWatcher = PopoverDismissWatcher()
-    /// 메뉴 막대 아이콘 또는 캐릭터. 선택 창 뒤에 다시 열 때 같은 자리에 연다.
-    private weak var popoverAnchor: NSView?
+    private lazy var presenter = PopoverPresenter(model: popoverModel)
     /// NSApplication이 준비되기 전에 창을 만들지 않도록 applicationDidFinishLaunching에서 만든다.
     private var character: CharacterWindowController?
     /// 12단계 프로젝트 맵 창. 재생 중이면 캐릭터 상태를 이 창이 정한다(updateCharacter 참고).
     private var mapWindow: MapWindowController?
-    /// 떠 있는 동안 아이콘 클릭으로 팝오버가 겹쳐 열리지 않게 한다.
-    private var panelIsOpen = false
     private let store = ProjectStore()
     private var registry = Registry()
     private var loadWarning: String?
-    /// 다음 저장이 성공하면 지운다.
-    private var saveError: String?
+    /// writable이 false면 등록 파일을 쓰지 않는다. 저장 실패 문구는 다음 저장이 성공하면 지운다.
+    private var registrySave = SaveStatus(writable: true)
     private var checks: [String: EnvCheck] = [:] // 없으면 검사 중
     /// 여기서 메인 런루프의 common 모드로 다시 넘긴다(runStateArrived 참고).
     private let notifyQueue = DispatchQueue(label: "pmh.menu-notify")
-    /// 설정 파일을 쓸 수 없을 때의 안내도 함께 든다. 앱 시작 때 한 번만 읽어서 설정을 바꾸면 앱을 다시 시작해야 한다.
+    /// 설정 파일을 쓸 수 없을 때의 안내도 든다. 시작 때 한 번만 읽으므로 설정을 바꾸면 앱을 다시 시작해야 한다.
     private let resolvedPaths = AppPaths.resolve(base: AppPaths.defaultBase)
     private lazy var controller = RunController(paths: resolvedPaths.paths, notifyQueue: notifyQueue) { [weak self] snapshot in
         self?.runStateArrived(snapshot)
     }
-    /// 앱이 시작한 실행 ID는 컨트롤러에 물어 제외한다. 같은 실행이 두 번 보이지 않게 하려는 것이다.
+    /// 앱이 시작한 실행은 제외해 같은 실행이 두 번 보이지 않게 한다.
     private lazy var watcher = ExternalRunWatcher(
         eventsDir: resolvedPaths.paths.eventsDir,
         isAppRun: { [weak self] runID in self?.controller.isAppRun(runID) ?? false },
         notifyQueue: notifyQueue,
         onChange: { [weak self] snapshot in self?.externalStateArrived(snapshot) },
         onLog: { message in AppDelegate.log.notice("\(message, privacy: .public)") })
-    /// 개인 정보 가림을 끈다(.public). 경로·실행 ID를 검증에 그대로 봐야 한다(로컬 기기 로그).
-    static let log = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "external")
+    /// 개인 정보 가림을 끈다(.public). 경로·실행 ID를 검증에서 그대로 봐야 한다(로그는 이 기기에만 남는다).
+    static let log = Logger(subsystem: AppLog.subsystem, category: "external")
     private var runSnapshot = RunSnapshot()
     private var externalSnapshot = ExternalSnapshot()
     /// 같으면 다시 넘기지 않는다.
@@ -62,13 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private let notifier = Notifier()
     /// resolvedPaths를 쓰므로 lazy다. 파일 위치는 config.json의 events_dir와 상관없다.
     private lazy var historyStore = HistoryStore(fileURL: resolvedPaths.paths.historyFile)
-    private var history = RunHistory()
-    private var historyWarning: String?
-    /// false면 저장하지 않는다(읽지 못했거나 더 새로운 버전이라 원본을 덮어쓰면 안 될 때).
-    private var historyWritable = true
-    /// 다음 저장이 성공하면 지운다.
-    private var historySaveError: String?
-    private static let historyLog = Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "history")
+    private lazy var historyKeeper = HistoryKeeper(store: historyStore)
+    /// 읽지 못한 등록 파일을 빈 목록으로 덮어쓰지 않으려고 저장을 끈 세션임을 알린다.
+    private static let notSavedNotice = "이번 실행에서 바꾼 등록 내용은 저장되지 않습니다."
+    private static let historyLog = Logger(subsystem: AppLog.subsystem, category: "history")
     private var missingFolders: Set<UUID> = []
     /// 팝오버를 새로 열면 지운다.
     private var relocateError: String?
@@ -81,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = menuBarImage()
         statusItem.button?.toolTip = "pytest Menu Helper"
-        // 두 클릭을 이 동작으로 받아 statusItemClicked에서 나눈다. sendAction(on:)을 빼면 왼쪽 버튼만 받아 종료 메뉴를 열 수 없다.
+        // 두 클릭을 이 동작으로 받아 statusItemClicked에서 나눈다. sendAction(on:)을 빼면 왼쪽 클릭만 받아 종료 메뉴를 열 수 없다.
         statusItem.button?.target = self
         statusItem.button?.action = #selector(statusItemClicked(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -94,10 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let outcome = store.load()
         registry = outcome.registry
         loadWarning = outcome.warning
-        let historyOutcome = historyStore.load()
-        history = historyOutcome.history
-        historyWarning = historyOutcome.warning
-        historyWritable = historyOutcome.writable
+        registrySave = SaveStatus(writable: outcome.writable)
         refreshProjectFolders()
         for project in registry.projects { for env in project.environments { recheck(env) } }
         pushPopoverState()
@@ -157,19 +141,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             NSPasteboard.general.setString(command, forType: .string)
         }
         popoverModel.onRelocateProject = { [weak self] id in self?.relocateProject(id) }
-        popoverModel.onEditorOpened = { [weak self] in self?.popover.performClose(nil) }
+        popoverModel.onEditorOpened = { [weak self] in self?.presenter.performClose() }
         // 맵 창이 키 창이 되면 팝오버는 어차피 닫히지만, 먼저 닫아 맵 창이 팝오버 뒤에 깔리지 않게 한다.
         popoverModel.onOpenMap = { [weak self] projectID, envID in
-            self?.popover.performClose(nil)
+            self?.presenter.performClose()
             self?.mapWindow?.show(projectID: projectID, envID: envID)
         }
         let hosting = NSHostingController(rootView: PopoverRootView(model: popoverModel))
         // 두 단의 높이는 화면 쪽에서 고정하므로 폼을 열거나 실패를 펼쳐도 커지지 않는다. 경고·안내 줄이 생길 때만 커진다.
         hosting.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = hosting
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
+        presenter.statusButton = { [weak self] in self?.statusItem.button }
+        presenter.onFreshOpen = { [weak self] in self?.relocateError = nil }
+        presenter.willShow = { [weak self] in
+            guard let self = self else { return }
+            // 폴더 이름 변경과 알림 권한 변경은 알려 주는 시스템 신호를 받지 않으므로, 열 때마다 다시 본다.
+            self.refreshProjectFolders()
+            self.notifier.refreshAuthorization()
+            self.pushPopoverState()
+        }
+        presenter.install(content: hosting)
         pushPopoverState()
     }
 
@@ -177,18 +167,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private func pushPopoverState() {
         let merged = runSnapshot.merged(external: externalSnapshot)
         // 화면·알림보다 먼저 기록해야 방금 끝난 실행의 비교가 같은 갱신에 보인다.
-        // 기록하는 곳은 여기 하나다. 중복은 이력 안의 run_id로 막아 재시작 뒤에도 유지된다.
-        let recorded = history.recording(registry: registry, snapshot: merged)
-        if !recorded.added.isEmpty {
-            history = recorded.history
-            saveHistory()
-            logHistory(recorded.added)
-        }
+        // 기록은 여기서만 하고, 중복은 이력 안의 run_id로 막는다(재시작 뒤에도 유지).
+        let recorded = historyKeeper.record(registry: registry, snapshot: merged)
+        if !recorded.isEmpty { logHistory(recorded) }
         popoverModel.update(registry: registry, checks: checks, snapshot: merged,
-                            notices: [loadWarning, historyWarning, saveError, historySaveError, resolvedPaths.warning,
+                            notices: [loadWarning, registrySave.writable ? nil : Self.notSavedNotice, historyKeeper.loadWarning,
+                                      registrySave.error, historyKeeper.saveError, resolvedPaths.warning,
                                       relocateError].compactMap { $0 },
-                            missingFolders: missingFolders, history: history,
-                            historySaving: historyWritable && historySaveError == nil)
+                            missingFolders: missingFolders, history: historyKeeper.history,
+                            historySaving: historyKeeper.saving)
         // 이미 처리한 실행 ID는 Notifier가 걸러, 진행 갱신마다 불러도 실행당 한 번만 결정한다.
         notifier.process(registry: registry, snapshot: merged)
         let live = CharacterPresentation.state(registry: registry, snapshot: merged)
@@ -245,15 +232,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 캐릭터가 보이면 캐릭터 옆에, 숨겼으면 아이콘 아래에 연다(전체화면 앱에서는 메뉴 막대가 숨는다).
     /// 선택 창이 떠 있으면 열지 않는다. 창이 끝나면 runPanelOutsidePopover가 다시 연다.
     private func openPopover(focusing envID: String, showComparison: Bool = false) {
-        if panelIsOpen { return }
+        if presenter.panelIsOpen { return }
         // performClose는 애니메이션 동안 isShown이 true라 다시 열지 못해, 바로 닫고 다시 연다.
-        if popover.isShown { popover.close() }
-        popoverModel.prepareForFreshOpen()
-        relocateError = nil
+        presenter.closeNow()
+        presenter.beginFreshOpen()
         popoverModel.focusEnvironment(envID)
         if showComparison { popoverModel.requestComparisonScroll() }
         let anchor = character?.isVisible == true ? character?.anchorView : nil
-        showPopover(fresh: false, anchor: anchor)
+        presenter.show(fresh: false, anchor: anchor)
     }
 
     // MARK: 캐릭터
@@ -293,18 +279,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 아이콘 쪽에 열려 있던 팝오버는 캐릭터를 누르는 순간(.transient) 닫힌다. 이때 0.3초 다시 열기 막기를 쓰면
     /// "열린 채 캐릭터를 눌렀더니 닫히기만 했다"가 된다.
     private func characterClicked(anchor: NSView, state: CharacterState) {
-        if panelIsOpen { return }
-        let anchoredHere = popoverAnchor === anchor
-        if popover.isShown {
-            if anchoredHere { popover.performClose(nil); return }
-            // performClose는 닫히는 애니메이션 동안 isShown이 true라 이어지는 showPopover가 아무것도 하지 않는다.
-            popover.close()
-        } else if justClosed(anchoredHere: anchoredHere) {
-            return
-        }
-        popoverModel.prepareForFreshOpen()
+        if presenter.panelIsOpen { return }
+        guard presenter.closeBeforeShow(anchoredHere: presenter.anchor === anchor) else { return }
+        presenter.beginFreshOpen()
         popoverModel.focusEnvironment(state.envID)
-        showPopover(fresh: false, anchor: anchor)
+        presenter.show(fresh: false, anchor: anchor)
     }
 
     @objc private func statusItemClicked(_ sender: Any?) {
@@ -319,88 +298,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 열린 팝오버에서 아이콘을 누르면 .transient가 누르는 순간 먼저 닫고, 뗄 때 이 함수가 불려 다시 열린다.
     /// 방금 닫혔으면 다시 열지 않아 이 깜빡임을 막는다.
     private func togglePopover() {
-        if panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
+        if presenter.panelIsOpen { return } // 선택 창이 끝나면 runPanelOutsidePopover가 다시 연다
         let button = statusItem.button
-        let anchoredHere = popoverAnchor === button
-        if popover.isShown {
-            if anchoredHere { popover.performClose(nil); return }
-            // 바로 닫는 이유는 characterClicked와 같다.
-            popover.close()
-        } else if justClosed(anchoredHere: anchoredHere) {
-            return
-        }
-        showPopover(fresh: true)
-    }
-
-    private func justClosed(anchoredHere: Bool) -> Bool {
-        guard anchoredHere, let closed = popoverClosedAt else { return false }
-        return Date().timeIntervalSince(closed) < 0.3
-    }
-
-    /// fresh가 false면(파일 선택 창 뒤, 캐릭터가 선택을 정해 둔 뒤) 하던 상태를 그대로 둔다.
-    /// 캐릭터를 누르면 캐릭터 옆에 연다. 전체화면 앱에서는 메뉴 막대가 숨어 아이콘 아래가 화면 맨 위가 된다.
-    private func showPopover(fresh: Bool, anchor: NSView? = nil) {
-        guard !popover.isShown, let button = statusItem.button else { return }
-        // 숨은 창에 붙이면 팝오버가 보이지 않는다.
-        let target = anchor.flatMap { $0.window?.isVisible == true ? $0 : nil } ?? button
-        popoverAnchor = target
-        if fresh {
-            popoverModel.prepareForFreshOpen()
-            relocateError = nil
-        }
-        // 폴더 이름 변경과 알림 권한 변경은 알려 주는 시스템 신호를 받지 않으므로, 열 때마다 다시 본다.
-        refreshProjectFolders()
-        notifier.refreshAuthorization()
-        pushPopoverState()
-        // LSUIElement 앱은 활성화하지 않으면 팝오버 창이 키 창이 못 되어 입력·복사가 안 되고 바깥 클릭으로 닫히지 않을 때가 있다.
-        NSApp.activate(ignoringOtherApps: true)
-        // 자리가 모자라면 NSPopover가 반대쪽으로 바꾼다.
-        popover.show(relativeTo: target.bounds, of: target, preferredEdge: target === button ? .minY : .maxY)
-        popover.contentViewController?.view.window?.makeKey()
-    }
-
-    /// .transient는 바깥 클릭만 본다. 다른 앱 전환, Spotlight, 앱 안 다른 창이 키를 가져가는 경우도 닫는다.
-    /// 팝오버 안의 메뉴·Picker는 키 창을 바꾸지 않아 닫히지 않는다.
-    func popoverDidShow(_ notification: Notification) {
-        dismissWatcher.onDismiss = { [weak self] in
-            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
-            self.popover.performClose(nil)
-        }
-        dismissWatcher.start()
-        guard let window = popover.contentViewController?.view.window else { return }
-        resignKeyObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignKeyNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            // 선택 창은 runPanelOutsidePopover가 닫고 다시 연다.
-            guard let self = self, self.popover.isShown, !self.panelIsOpen else { return }
-            self.popover.performClose(nil)
-        }
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        popoverClosedAt = Date()
-        dismissWatcher.stop()
-        if let observer = resignKeyObserver {
-            NotificationCenter.default.removeObserver(observer)
-            resignKeyObserver = nil
-        }
-    }
-
-    /// body는 메인 스레드에서 동기로(runModal) 끝나야 한다.
-    /// 닫고 다시 여는 이유: .transient 팝오버는 선택 창이 키 창이 되는 순간 저절로 닫힌다. .applicationDefined로 열어 두면
-    /// 상태 막대 팝오버 창이 높은 층에 떠서 선택 창을 가린다. 화면 상태는 뷰 모델에 있어 닫혀도 사라지지 않는다.
-    /// 주의: 같은 차례에 runModal을 부르면 닫히는 팝오버와 모달이 겹쳐 다음 차례에 띄운다.
-    private func runPanelOutsidePopover(_ body: @escaping () -> Void) {
-        guard !panelIsOpen else { return }
-        panelIsOpen = true
-        popover.performClose(nil)
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            body()
-            self.panelIsOpen = false
-            self.showPopover(fresh: false, anchor: self.popoverAnchor)
-        }
+        guard presenter.closeBeforeShow(anchoredHere: presenter.anchor === button) else { return }
+        presenter.show(fresh: true)
     }
 
     // MARK: 오른쪽 클릭 메뉴
@@ -416,7 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// statusItem.menu를 고정으로 걸면 왼쪽 클릭도 메뉴를 열어 팝오버를 띄울 수 없어, 잠깐 걸고 바로 뗀다.
     /// performClick은 메뉴가 닫힐 때까지 돌아오지 않는다. 돌아온 뒤 떼야 다음 왼쪽 클릭이 팝오버를 연다.
     private func showQuitMenu() {
-        if popover.isShown { popover.performClose(nil) }
+        if presenter.isShown { presenter.performClose() }
         guard let button = statusItem.button else { return }
         statusItem.menu = quitMenu
         button.performClick(nil)
@@ -430,23 +331,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     // MARK: 실행
 
-    /// 화면에서 버튼을 꺼 두지만, 화면 갱신 전에 눌렸을 때를 대비해 실행 가능 여부를 여기서도 확인한다.
+    /// 화면 갱신 전에 눌릴 수 있어 실행 가능 여부를 여기서도 확인한다.
     /// 두 번 눌리거나 상한이 찼으면 컨트롤러가 거절하고 소리로만 알린다.
     private func runPytest(envID: String) {
-        for project in registry.projects {
-            guard let env = project.environments.first(where: { $0.id == envID }) else { continue }
-            guard let check = checks[envID], RunEligibility.reason(for: check) == nil else { NSSound.beep(); return }
-            if controller.start(envID: env.id, pythonPath: env.pythonPath, projectPath: project.path) == .limitReached {
-                NSSound.beep()
-            }
-            return
+        guard let project = registry.project(containing: envID), let env = project.environment(id: envID) else { return }
+        guard let check = checks[envID], RunEligibility.reason(for: check) == nil else { NSSound.beep(); return }
+        if controller.start(envID: env.id, pythonPath: env.pythonPath, projectPath: project.path) == .limitReached {
+            NSSound.beep()
         }
     }
 
     /// 대상 고르기는 화면 버튼과 같은 함수(runAllTargets)를 써야 켜 둔 환경과 시작하는 환경이 어긋나지 않는다.
     /// 시작한 환경이 하나도 없으면 소리로만 알린다. 어떤 환경이 묶음에 들어갔는지는 로그로 확인한다.
     private func runAll(_ projectID: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = registry.project(id: projectID) else { return }
         let targets = ResultPresentation.runAllTargets(project: project, checks: checks)
             .map { RunTarget(envID: $0.id, pythonPath: $0.pythonPath) }
         guard !targets.isEmpty else { NSSound.beep(); return }
@@ -459,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 보이지 않는 프로젝트의 실행까지 멈추면 사용자가 예상하지 못한다.
     /// 차례 기다림을 먼저 취소한다. 실행 중인 것을 먼저 멈추면 그 자리에 대기 환경이 시작된다.
     private func stopAll(_ projectID: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = registry.project(id: projectID) else { return }
         let actives = controller.snapshot.actives
         let mine = project.environments.compactMap { actives[$0.id] }
         for active in mine where active.isQueued { controller.stop(envID: active.envID) }
@@ -470,13 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     // MARK: 아이콘
 
     private func menuBarImage() -> NSImage {
-        if let url = Bundle.main.url(forResource: "mascot-fox-menubar", withExtension: "svg"),
-           let image = NSImage(contentsOf: url), image.isValid {
-            image.size = NSSize(width: 18, height: 18)
-            return image
-        }
-        if let url = Bundle.main.url(forResource: "mascot-fox-menubar@2x", withExtension: "png"),
-           let image = NSImage(contentsOf: url), image.isValid {
+        if let image = Mascot.loadImage() {
             image.size = NSSize(width: 18, height: 18)
             return image
         }
@@ -488,69 +380,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     // MARK: 검사
 
-    /// 시작하면 결과를 지워 "검사 중"으로 보인다. 완료는 DispatchQueue.main으로 오는데, 메인 큐는 common 모드에서
-    /// 처리되어 팝오버 안 메뉴나 선택 창이 떠 있어도 바로 반영된다.
+    /// 시작하면 결과를 지워 "검사 중"으로 보인다. 완료는 DispatchQueue.main으로 오며, common 모드에서 처리되어
+    /// 팝오버 메뉴나 선택 창이 떠 있어도 바로 반영된다(MainRunLoop.swift와 같은 전제).
     private func recheck(_ env: PMHEnvironment) {
         checks[env.id] = nil
         checker.checkAsync(pythonPath: env.pythonPath) { [weak self] result in
             guard let self = self else { return }
             // 검사 도중 제거된 환경이면 결과를 버린다.
-            let alive = self.registry.projects.contains { $0.environments.contains { $0.id == env.id } }
+            let alive = self.registry.project(containing: env.id) != nil
             if alive { self.checks[env.id] = result }
             self.pushPopoverState()
         }
     }
 
     private func recheckProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
+        guard let project = registry.project(id: id) else { return }
         refreshProjectFolders()
         project.environments.forEach(recheck)
         pushPopoverState()
     }
 
     private func recheckEnvironment(_ envID: String) {
-        for project in registry.projects {
-            if let env = project.environments.first(where: { $0.id == envID }) {
-                refreshProjectFolders()
-                recheck(env)
-                pushPopoverState()
-                return
-            }
-        }
+        guard let env = registry.project(containing: envID)?.environment(id: envID) else { return }
+        refreshProjectFolders()
+        recheck(env)
+        pushPopoverState()
     }
 
     // MARK: 등록 변경
 
     /// 이미 등록한 폴더면 새로 등록하지 않고 그 프로젝트로 옮겨 폼만 연다.
     private func addProject() {
-        runPanelOutsidePopover { [weak self] in
+        presenter.runPanelOutsidePopover { [weak self] in
             guard let self = self else { return }
             let panel = NSOpenPanel()
             panel.title = "프로젝트 폴더 선택"
-            panel.message = "pytest를 사용할 프로젝트 폴더를 고르세요. 폴더는 검사만 하며 테스트를 실행하지 않습니다."
+            panel.message = "프로젝트 폴더를 고르세요. 폴더는 검사만 하고 테스트는 실행하지 않습니다."
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
             guard panel.runModal() == .OK, let url = panel.url else { return }
             let path = url.path
-            let projectID: UUID
-            if let existing = self.registry.projects.first(where: { $0.path == path }) {
-                projectID = existing.id
-            } else {
-                let project = Project(path: path)
-                self.registry.projects.append(project)
+            let added = RegistryEditor.addProject(path: path, to: self.registry)
+            if added.added {
+                self.registry = added.registry
                 self.persist()
                 self.pushPopoverState()
-                projectID = project.id
             }
-            self.popoverModel.selectProject(projectID)
-            self.popoverModel.openAddForm(for: projectID)
+            self.popoverModel.selectProject(added.projectID)
+            self.popoverModel.openAddForm(for: added.projectID)
         }
     }
 
     /// 숨김 파일을 보이고 ~/.venvs에서 시작한다. 취소하면 폼은 고르기 전 상태 그대로 보인다.
     private func choosePythonFile() {
-        runPanelOutsidePopover { [weak self] in
+        presenter.runPanelOutsidePopover { [weak self] in
             let panel = NSOpenPanel()
             panel.title = "Python 실행 파일 선택"
             panel.message = "예: ~/.venvs/<이름>/bin/python"
@@ -567,43 +451,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     /// 프로젝트가 없거나 같은 경로가 이미 있으면 nil(폼이 이유를 보여 준다).
     private func addEnvironment(to projectID: UUID, pythonPath: String, name: String) -> String? {
-        guard let pi = registry.projects.firstIndex(where: { $0.id == projectID }) else { return nil }
-        // 폼에서 이미 확인하지만 그사이 등록이 바뀌었을 수 있다.
-        if registry.projects[pi].environments.contains(where: { $0.pythonPath == pythonPath }) { return nil }
-        let env = PMHEnvironment(name: name, pythonPath: pythonPath)
-        registry.projects[pi].environments.append(env)
+        guard let added = RegistryEditor.addEnvironment(pythonPath: pythonPath, name: name, to: projectID, in: registry)
+        else { return nil }
+        registry = added.registry
         persist()
-        recheck(env)
+        recheck(added.environment)
         pushPopoverState()
-        return env.id
+        return added.environment.id
     }
 
-    /// 화면용 runSnapshot이 아니라 컨트롤러의 현재 상태를 읽는다. 알림이 메인에 닿기 전에 시작된 실행도 놓치지 않기 위함이다.
+    /// 화면용 runSnapshot이 아니라 컨트롤러의 현재 상태를 읽어, 알림이 메인에 닿기 전에 시작된 실행도 놓치지 않는다.
     private var activeEnvIDs: Set<String> { controller.snapshot.runningEnvIDs }
 
-    /// 실행 중이면 아무것도 하지 않는다. 화면에서 꺼 두지만 갱신 전에 눌렸을 때(방금 실행 시작)를 대비한다.
+    /// 실행 중이면 아무것도 하지 않는다. 화면 갱신 전에 눌릴 수 있어(방금 실행 시작) 여기서도 막는다.
     private func removeProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
-        if ManagementPresentation.projectRemovalBlockedReason(project, activeEnvIDs: activeEnvIDs) != nil {
-            NSSound.beep(); return
-        }
-        project.environments.forEach { checks[$0.id] = nil }
-        registry.projects.removeAll { $0.id == id }
-        persist()
-        pushPopoverState()
+        applyRemoval(RegistryEditor.removeProject(id, from: registry, activeEnvIDs: activeEnvIDs))
     }
 
     /// 실행 중이면 아무것도 하지 않는다.
     private func removeEnvironment(_ envID: String, from projectID: UUID) {
-        // 화면이 갱신되기 전에 눌렸을 때를 대비한다.
-        if ManagementPresentation.environmentRemovalBlockedReason(envID: envID, activeEnvIDs: activeEnvIDs) != nil {
-            NSSound.beep(); return
+        // 화면 갱신 전에 눌릴 수 있어 에디터가 한 번 더 막는다.
+        applyRemoval(RegistryEditor.removeEnvironment(envID, from: projectID, in: registry, activeEnvIDs: activeEnvIDs))
+    }
+
+    private func applyRemoval(_ edit: RegistryEdit) {
+        switch edit {
+        case .blocked: NSSound.beep()
+        case .notFound: break
+        case .changed(let next, let removedEnvIDs):
+            removedEnvIDs.forEach { checks[$0] = nil }
+            registry = next
+            persist()
+            pushPopoverState()
         }
-        guard let i = registry.projects.firstIndex(where: { $0.id == projectID }) else { return }
-        registry.projects[i].environments.removeAll { $0.id == envID }
-        checks[envID] = nil
-        persist()
-        pushPopoverState()
     }
 
     // MARK: 프로젝트 폴더
@@ -625,8 +505,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 환경 등록은 그대로 두고 경로만 바꾼 뒤 다시 검사한다.
     /// 실행 중에도 막지 않는다. 실행은 시작할 때 받은 경로로 계속 돈다.
     private func relocateProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
-        runPanelOutsidePopover { [weak self] in
+        guard let project = registry.project(id: id) else { return }
+        presenter.runPanelOutsidePopover { [weak self] in
             guard let self = self else { return }
             let panel = NSOpenPanel()
             panel.title = "프로젝트 폴더 다시 지정"
@@ -648,27 +528,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 self.persist()
                 AppDelegate.log.notice("[프로젝트 폴더] 다시 지정: \(project.path, privacy: .public) → \(url.path, privacy: .public)")
                 self.refreshProjectFolders()
-                self.registry.projects.first { $0.id == id }?.environments.forEach(self.recheck)
+                self.registry.project(id: id)?.environments.forEach(self.recheck)
             }
             self.pushPopoverState()
-        }
-    }
-
-    /// 읽지 못한 원본이나 더 새로운 버전은 덮어쓰지 않는다. 실패하면 메모리 값을 두고 다음 기록 때 다시 시도한다.
-    private func saveHistory() {
-        guard historyWritable else { return }
-        do {
-            try historyStore.save(history)
-            historySaveError = nil
-        } catch {
-            historySaveError = "실행 이력을 저장하지 못했습니다: \(error.localizedDescription)"
         }
     }
 
     /// 화면 자동화가 없어 이력은 로그(category history)로 확인한다.
     private func logHistory(_ added: [RunRecord]) {
         for record in added {
-            let section = HistoryPresentation.section(history: history, projectID: record.projectID, envID: record.envID)
+            let section = HistoryPresentation.section(history: historyKeeper.history, projectID: record.projectID, envID: record.envID)
             AppDelegate.historyLog.notice("[이력] run=\(record.runID, privacy: .public) env=\(record.envID, privacy: .public) 결과=\(record.statusText, privacy: .public) 비교=\(section.scopeText ?? "-", privacy: .public) 새 실패=\(section.newFailureCount) 회복=\(section.recoveredCount)")
         }
     }
@@ -676,11 +545,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 실패하면 경고 창 대신 팝오버 위쪽에 문장을 보인다. NSAlert가 뜨면 .transient 팝오버가 닫혀 하던 일이 끊긴다.
     /// 메모리의 등록 정보는 바뀐 채로 두어 다음 변경 때 다시 저장을 시도한다.
     private func persist() {
-        do {
-            try store.save(registry)
-            saveError = nil
-        } catch {
-            saveError = "등록 정보를 저장하지 못했습니다: \(error.localizedDescription)"
-        }
+        registrySave.attempt(failurePrefix: "등록 정보를 저장하지 못했습니다") { try store.save(registry) }
     }
 }

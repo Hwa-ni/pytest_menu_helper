@@ -4,7 +4,7 @@
 
 완료 기준: 샘플 파일·테스트가 맵에 나타나고, 결과와 일치하는 재생을 확인한다. 이 단계의 맵을 실제 함수 호출 경로라고 표시하지 않는다.
 
-이 문서는 두 사람이 서로 묻지 않고 동시에 구현할 수 있게 쓴다. Python 쪽은 `src/pytest_menu_helper/**`, `tests/**`, `examples/map_demo/**`만, Swift 쪽은 `app/**`만 고친다. 두 쪽이 공유하는 것은 2.3의 JSON 형식 하나다. 문서(`docs/`, `README.md`, `IMPLEMENTATION_PLAN.md`)는 코디네이터가 맡는다.
+이 문서는 두 사람이 서로 묻지 않고 동시에 구현할 수 있게 쓴다. Python 쪽은 `src/pytest_menu_helper/`, `tests/`, `examples/map_demo/`만, Swift 쪽은 `app/`만 고친다. 두 쪽이 공유하는 것은 2.3의 JSON 형식 하나다. 문서(`docs/`, `README.md`, `IMPLEMENTATION_PLAN.md`)는 코디네이터가 맡는다.
 
 ## 1. 목표와 범위
 
@@ -520,7 +520,7 @@ struct MapRootView: View { /* 6.1 배치 */ }
 - 스캔 캐시: `[UUID: (path: String, state: MapScanState)]`로 메모리에만 둔다. 등록 경로가 바뀌면(폴더 다시 지정) `notScanned`로 본다.
 - 스캔은 `DispatchQueue.global(qos: .userInitiated)`에서 하고, 결과는 `MainRunLoop.perform`으로 메인에 넘긴다.
 - `build` 다시 부르기: 입력(스캔 상태, 환경 id, 결과 run_id와 끝난 시각, liveRunning, characterVisible)이 같으면 다시 계산하지 않는다. `pushPopoverState`는 진행 갱신마다 불리므로(0.25초) 11단계 `HistorySectionCache`와 같은 이유다.
-- 로그: `Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "map")`. `[맵 스캔] 파일 n · 정의 m · 부분 실패 k · 제외 j · 시간 x초`, `[맵 재생] run=… 3/8 node=… 판정=…`, `[맵 재생 멈춤] 이유`. 화면 자동화가 없어 로그로 확인한다(AppDelegate.swift 7행).
+- 로그: `Logger(subsystem: "dev.yohwan.pytest-menu-helper", category: "map")`. `[맵 스캔] 파일 n · 정의 m · 제외 폴더 j · 부분 실패 k · 시간 x초 · Python v · root=…`(부분 실패는 0이면 빠진다. 앞부분은 `MapPresentation.scanCountsText`), `[맵 재생] run=… 3/8 node=… 판정=…`, `[맵 재생 멈춤] 이유`. 화면 자동화가 없어 로그로 확인한다(AppDelegate.swift 7행).
 - 빌드 결과에 빌드한 컴퓨터 경로를 남기지 않는다. `#filePath`를 쓰지 않는다. CI가 바이너리에서 `/Users/`를 찾는다(ci.yml 52~53행). SwiftPM `resources:`와 `Bundle.module`도 쓰지 않는다. 생성 코드에 빌드 경로가 들어간다.
 
 새 테스트 파일: `app/Tests/PMHCoreTests/ProjectMapTests.swift`(W·M·P), `app/Tests/PMHCoreTests/MapReplayTests.swift`(R). swift-testing의 `@Suite`/`@Test`와 `Fixtures.swift`의 `tempDir()`, `t(_:)`를 쓴다(Fixtures.swift 4·10행).
@@ -608,7 +608,7 @@ private func updateCharacter(_ merged: RunSnapshot) {
 
 | 경우 | 문구 |
 |---|---|
-| 띠(늘 보임) | "이 맵은 파일·정의를 스캔한 결과(정적)와 한 실행에서 관측한 테스트 결과를 겹쳐 보입니다. 들여쓰기는 정의가 들어 있는 위치일 뿐이고, 실제 함수 호출 경로가 아닙니다." |
+| 띠(늘 보임) | "스캔한 파일·정의(정적)에 한 실행의 테스트 결과를 겹쳐 보입니다. 들여쓰기는 정의 위치이며 실제 함수 호출 경로가 아닙니다." |
 | 범례 | "회색 = 코드를 실행하지 않고 읽은 정의 · 색 = 이 실행에서 관측한 결과" |
 | 열 머리 | "정적 정의(스캔)", "관측한 실행" |
 | 스캔 전 | "아직 스캔하지 않았습니다. [스캔]을 누르면 파일을 읽기만 하고 실행하지 않습니다." |
@@ -630,7 +630,7 @@ private func updateCharacter(_ merged: RunSnapshot) {
 | 잘림 | "파일이 {n}개를 넘어 앞의 {n}개만 스캔했습니다(경로 이름순)." / "정의가 {n}개를 넘어 거기서 멈췄습니다." |
 | 제외 | "제외한 폴더 {k}: {경로}({이유}), …"(10개까지, 넘으면 " 외 {r}개") |
 | 결과 | "관측한 실행: {환경} · {끝난 시각} 끝남 · {앱/터미널} · {resultStatusText} · 실행 순서 {n}건" + " · 미실행 {m}"(0이 아닐 때) |
-| 결과 없음 | "이 환경은 이번 앱 실행 중 끝난 결과가 없습니다. 팝오버에서 ▶로 실행하면 결과가 겹쳐 보입니다." |
+| 결과 없음 | "앱을 켠 뒤 이 환경에서 끝난 결과가 없습니다. 팝오버에서 ▶로 실행하면 결과가 겹쳐 보입니다." |
 | 테스트별 결과 없음 | "마지막 결과({resultStatusText})에는 테스트별 결과가 없어 관측 정보를 겹치지 않습니다." |
 | 수집되지 않음(노드) | "테스트로 보이지만 이 실행에서 수집되지 않음" + args가 `[]`가 아니면 "(실행 조건 {args})" |
 | 맵에 없는 테스트 | "맵에 없는 테스트 {n}" + 줄마다 "{nodeid} · {3.4 이유}" |
@@ -848,7 +848,7 @@ def unfinished(:
     return 1
 ```
 
-- `fake_venv/pyvenv.cfg`(내용 `home = /usr/bin` 한 줄)와 `fake_venv/lib/hidden_dependency.py`(함수 하나). 가상환경 표시 파일로 폴더를 건너뛰는지 보이는 가짜 폴더다. 실제 가상환경을 저장소 안에 만들지 않기 위해서다(가상환경은 `~/.venvs`에만 둔다). pytest도 이 표시 파일 때문에 이 폴더를 모으지 않는다.
+- `fake_venv/pyvenv.cfg`(내용 `home = /usr/bin` 한 줄)와 `fake_venv/lib/hidden_dependency.py`(함수 하나). 가상환경 표시 파일로 폴더를 건너뛰는지 보이는 가짜 폴더다. 실제 가상환경은 저장소 안에 만들지 않는다(`~/.venvs`에만 둔다). pytest도 이 표시 파일 때문에 이 폴더를 모으지 않는다.
 - `README.md`: 아래 기대 결과, 8.3 순서, 가짜 가상환경 폴더의 이유, "제외 폴더 수는 pytest를 한 번 돌리면 `__pycache__`(빌드·캐시)와 `.pytest_cache`(숨김)가 더해진다".
 
 기대 결과(실행 순서, 총 8건, "실패 1"):
@@ -922,7 +922,7 @@ def unfinished(:
 
 | 순서 | 작업 | 맡는 사람·파일 | 앞선 결과가 필요한가 | 시간 |
 |---|---|---|---|---|
-| PY1 | 샘플 `examples/map_demo/**`(8.1) | Python. `examples/map_demo/**` | 없음 | 0.5시간 |
+| PY1 | 샘플 `examples/map_demo/`(8.1) | Python. `examples/map_demo/` | 없음 | 0.5시간 |
 | PY2 | `scan.py`와 `tests/test_scan.py`(S-1~S-18) | Python. src/pytest_menu_helper/scan.py, tests/test_scan.py | S-18만 PY1 | 3.5시간 |
 | SW1 | `ProjectScan.swift`, W-1~W-5 | Swift. PMHCore/ProjectScan.swift, Tests/ProjectMapTests.swift | 없음(2.3 형식만) | 1시간 |
 | SW2 | `ProjectMap.swift`(맞추기·화면 값), M·P 테스트 | Swift. PMHCore/ProjectMap.swift, Tests/ProjectMapTests.swift | SW1 | 3시간 |

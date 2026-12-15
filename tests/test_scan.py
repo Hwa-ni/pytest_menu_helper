@@ -9,13 +9,12 @@ import sys
 
 import pytest
 
+from _helpers import MAP_DEMO, ROOT, run_plugin_pytest
 from pytest_menu_helper import scan as scan_module
 from pytest_menu_helper.scan import scan
 
 
-ROOT = Path(__file__).resolve().parents[1]
 SCAN_PY = ROOT / "src" / "pytest_menu_helper" / "scan.py"
-MAP_DEMO = ROOT / "examples" / "map_demo"
 
 
 def write(root, relative, text="", binary=None):
@@ -57,20 +56,8 @@ def run_scanner(script, root, *, cwd=None, isolated=True, extra_args=(), env=Non
 
 
 def run_pytest(project, *args, extra_env=None):
-    """플러그인을 -p로 직접 불러 실제 pytest 프로세스를 실행한다(test_event_integration.py의 방식)."""
-    env = os.environ.copy()
-    env.pop("PMH_PARENT_RUN_ID", None)
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-    env.pop("PYTEST_MENU_DISABLE", None)
-    env.pop("PMH_ENV_ID", None)
-    env["PYTEST_MENU_EVENTS_DIR"] = str(Path(project) / ".isolated-events")
-    env.update(extra_env or {})
-    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), env.get("PYTHONPATH", "")])
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "--rootdir", str(project), "-p", "no:cacheprovider",
-         "-p", "pytest_menu_helper.plugin", *map(str, args)],
-        cwd=project, env=env, text=True, capture_output=True, timeout=60,
-    )
+    """플러그인을 -p로 직접 불러 실제 pytest 프로세스를 실행한다(_helpers의 공통 실행기)."""
+    return run_plugin_pytest(project, *args, extra_env=extra_env, timeout=60)
 
 
 def test_excludes_known_dirs_with_reasons(tmp_path):
@@ -606,7 +593,7 @@ def test_fifo_named_py_is_unreadable_and_does_not_hang(tmp_path):
     write(tmp_path, "ok.py", "def f(): pass\n")
     os.mkfifo(tmp_path / "pipe.py")
 
-    # 열어 버리면 영원히 막히므로, 회귀하면 멈추지 않고 시간 초과로 실패하게 자식 프로세스로 돌린다.
+    # 열면 영원히 막힌다. 회귀해도 테스트가 멈추지 않고 시간 초과로 실패하도록 자식 프로세스로 돌린다.
     try:
         completed = run_scanner(SCAN_PY, tmp_path, cwd="/", timeout=15)
     except subprocess.TimeoutExpired:

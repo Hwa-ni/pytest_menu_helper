@@ -14,7 +14,7 @@ public enum RemovalTarget: Equatable {
 public struct RemovalConfirmation: Equatable {
     public var target: RemovalTarget
     public var title: String
-    /// 등록 정보만 지운다는 사실을 꼭 알린다. 폴더를 지우는 것으로 오해하지 않게 하려는 것이다.
+    /// 등록 정보만 지운다고 꼭 알린다. 폴더를 지우는 것으로 오해하기 쉽다.
     public var message: String
     /// 실행 중이라 제거할 수 없는 이유. nil이면 제거할 수 있다.
     public var blockedReason: String?
@@ -53,13 +53,12 @@ public enum ManagementPresentation {
                                     activeEnvIDs: Set<String>) -> RemovalConfirmation? {
         switch target {
         case .project(let id):
-            guard let project = registry.projects.first(where: { $0.id == id }) else { return nil }
+            guard let project = registry.project(id: id) else { return nil }
             return RemovalConfirmation(target: target, title: "프로젝트 \"\(project.name)\" 제거",
                                        message: removeConfirmMessage,
                                        blockedReason: projectRemovalBlockedReason(project, activeEnvIDs: activeEnvIDs))
         case .environment(let envID, let projectID):
-            guard let project = registry.projects.first(where: { $0.id == projectID }),
-                  let env = project.environments.first(where: { $0.id == envID }) else { return nil }
+            guard let env = registry.project(id: projectID)?.environment(id: envID) else { return nil }
             return RemovalConfirmation(target: target, title: "환경 \"\(env.name)\" 제거",
                                        message: removeConfirmMessage,
                                        blockedReason: environmentRemovalBlockedReason(envID: envID, activeEnvIDs: activeEnvIDs))
@@ -104,7 +103,7 @@ public enum ManagementPresentation {
         if check.issues.contains(where: { $0.code == .pluginNoTerminalSupport }) {
             return "터미널 감지: 실행은 보이지만 끝났는지 확인할 수 없습니다(플러그인 0.3.0 이상 필요). " + off
         }
-        return "터미널 감지: 다른 터미널에서 이 프로젝트 폴더(또는 하위 폴더)로 이동해 이 환경의 python -m pytest를 실행해도 여기에 보입니다. " + off
+        return "터미널 감지: 이 프로젝트 폴더(또는 하위 폴더)에서 이 환경의 python -m pytest를 실행하면 여기에 보입니다. " + off
     }
 
     // MARK: 레이아웃
@@ -168,7 +167,7 @@ public struct EnvironmentFormState: Equatable {
         }
     }
 
-    /// 범위 밖 순번이나 파일 없는 .custom은 무시한다. 화면 갱신 전 낡은 선택이 들어와도 상태를 깨지 않기 위함이다.
+    /// 범위 밖 순번이나 파일 없는 .custom은 무시한다. 화면 갱신 전 낡은 선택이 들어와도 상태가 깨지지 않는다.
     public mutating func choose(_ newChoice: PythonChoice?) {
         switch newChoice {
         case .candidate(let i) where !candidates.indices.contains(i): return

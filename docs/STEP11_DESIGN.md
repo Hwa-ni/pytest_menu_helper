@@ -1,6 +1,6 @@
 # 11단계 설계: 실행 이력과 새 실패·회복 표시
 
-상태: **설계 확정(2026-12-14), 8.2의 추천 기본값으로 구현.** 범위의 원본은 `IMPLEMENTATION_PLAN.md`의 "11. 실행 이력과 새 실패·회복 표시하기"다. 앞 단계의 선례는 9단계 환경 비교(`docs/STEP9_DESIGN.md`, `EnvComparison.swift`)다.
+상태: 설계 확정(2026-12-14), 8.2의 추천 기본값으로 구현. 범위의 원본은 `IMPLEMENTATION_PLAN.md`의 "11. 실행 이력과 새 실패·회복 표시하기"다. 앞 단계의 선례는 9단계 환경 비교(`docs/STEP9_DESIGN.md`, `EnvComparison.swift`)다.
 
 완료 기준: 두 실행 사이에 새 실패와 회복을 각각 재현한다. 부분 실행이나 중단이 있어도 잘못된 회복 표시가 생기지 않는다. 앱을 재시작해도 이력을 확인한다.
 
@@ -72,7 +72,7 @@
 | `runs` | 배열 | 예 | 기록한 순서이며 오래된 것이 앞이다. "직전"은 이 순서로 정한다 |
 | `run_id` | String | 예 | 중복 기록을 막는 기준 |
 | `project_id` | UUID | 예 | 등록 프로젝트 id(`Project.id`) |
-| `env_id` | String | 예 | **등록 환경 id**(`PMHEnvironment.id` = `RunSnapshot` 키). 집계기의 `env.id`가 아니다(3.1 참고) |
+| `env_id` | String | 예 | 등록 환경 id(`PMHEnvironment.id` = `RunSnapshot` 키). 집계기의 `env.id`가 아니다(3.1 참고) |
 | `finished_at` | 날짜 | 예 | `RunSnapshot.finishedAt[env]`. 앱 실행은 결과가 정해진 시각, 터미널 실행은 감지한 시각 |
 | `source` | `"app"`/`"terminal"` | 예 | `RunSnapshot.sources[env]`가 없으면 app |
 | `kind` | 문자열 enum | 예 | `finished`, `incomplete`, `collection_failed`, `aggregation_failed`, `events_mixed`, `launch_failed` |
@@ -86,7 +86,7 @@
 
 ### 2.3 보존 개수
 
-- 프로젝트·환경마다 **최신 20건**만 남긴다(`RunHistory.keepPerEnvironment = 20`). 새 기록을 더할 때 그 환경 것만 정리한다.
+- 프로젝트·환경마다 최신 20건만 남긴다(`RunHistory.keepPerEnvironment = 20`). 새 기록을 더할 때 그 환경 것만 정리한다.
 - 20인 이유: 비교 기준을 찾을 때 부분 실행·중단 기록을 건너뛴다. 사이에 끼는 부분 실행이 19번까지는 정상 기준을 잃지 않는다. 크기도 묶인다. 테스트 300개면 기록 1건이 약 30KB이고, 환경 3개 × 20건이면 약 2MB다.
 - 등록에서 사라진 환경의 기록은 지우지 않는다. 등록 파일이 깨져 빈 목록으로 시작한 경우 이력까지 지워지면 안 된다(결정 8.2-7).
 
@@ -98,8 +98,8 @@
 |---|---|---|---|
 | 파일 없음 | 빈 이력 | 함 | 없음 |
 | JSON 깨짐·모양 틀림 | 빈 이력, 원본은 `history.json.broken`으로 옮긴다(이미 있으면 바꿔 쓴다) | 함 | "실행 이력 파일이 깨져 있어 빈 이력으로 시작합니다. 원본은 history.json.broken으로 옮겨 두었습니다." |
-| 읽기 실패(권한 등) | 빈 이력 | **안 함** | "실행 이력 파일을 읽지 못해 이번에는 이력을 저장하지 않습니다: …" |
-| `version` > 1 | 빈 이력 | **안 함** | "실행 이력 파일이 더 새로운 버전(N)입니다. 덮어쓰지 않도록 이력을 저장하지 않습니다." |
+| 읽기 실패(권한 등) | 빈 이력 | 안 함 | "실행 이력 파일을 읽지 못해 이번에는 이력을 저장하지 않습니다: …" |
+| `version` > 1 | 빈 이력 | 안 함 | "실행 이력 파일이 더 새로운 버전(N)입니다. 덮어쓰지 않도록 이력을 저장하지 않습니다." |
 | 저장 실패 | 메모리 값 유지 | 다음 기록 때 다시 시도 | "실행 이력을 저장하지 못했습니다: …"(성공하면 지운다) |
 
 읽기 실패 때 저장하지 않는 이유가 있다. `projects.json`과 달리 이력은 사용자가 다시 만들 수 없으므로 읽지 못한 원본을 덮어쓰지 않는다.
@@ -108,9 +108,9 @@
 
 ### 3.1 환경과 프로젝트의 정체성
 
-- 이력은 **(project_id, env_id) 안에서만** 비교한다. `env_id`는 `RunSnapshot` 키, 곧 등록 환경 id다. 앱 실행은 `PMH_ENV_ID`로 이 값을 받는다(`RunController.childEnvironment`). 터미널 실행은 `ExternalMatching.match`가 prefix로 이 값에 연결한다(ExternalRuns.swift 141~156행).
+- 이력은 (project_id, env_id) 안에서만 비교한다. `env_id`는 `RunSnapshot` 키, 곧 등록 환경 id다. 앱 실행은 `PMH_ENV_ID`로 이 값을 받는다(`RunController.childEnvironment`). 터미널 실행은 `ExternalMatching.match`가 prefix로 이 값에 연결한다(ExternalRuns.swift 141~156행).
 - 집계기의 `env.id`를 키로 쓰지 않는다. 같은 가상환경이라도 앱 실행은 UUID, 터미널 실행은 prefix 해시라 이력이 둘로 갈린다(plugin.py 102행 확인).
-- **환경 지문** = `env.prefix` + `env.python_version` + `env.pytest_version`. 같은 env_id에서 지문이 바뀌면 같은 경로에 가상환경을 다시 만든 것으로 보고 기준을 끊는다.
+- 환경 지문 = `env.prefix` + `env.python_version` + `env.pytest_version`. 같은 env_id에서 지문이 바뀌면 같은 경로에 가상환경을 다시 만든 것으로 보고 기준을 끊는다.
 - `plugin_version`은 지문에 넣지 않는다(결정 8.2-4).
 - 다른 환경의 기록은 후보에도 오르지 않는다. 환경 간 비교는 9단계 "환경 비교" 절의 몫이다.
 
@@ -135,9 +135,9 @@
 
 1. `current`가 비교 대상이 아니면 `.currentNotCompleted(statusText)`.
 2. `current.args == nil`이면 `.argsUnknown`.
-3. `earlier`를 **최신부터** 하나씩 본다.
+3. `earlier`를 최신부터 하나씩 본다.
    - a. 비교 대상이 아니면 `skippedNotCompleted += 1`, 다음.
-   - b. 환경 지문을 본다. 어느 쪽이든 prefix·python·pytest 중 하나라도 모르면 `.environmentUnknown`으로 **멈춘다**. 다르면 `.environmentChanged("Python 3.12.9 → 3.13.1, pytest 8.4.2 → 9.2.0, 가상환경 경로 바뀜" 중 해당 부분)`으로 **멈춘다**. 바뀌기 전 환경의 더 오래된 기록으로 건너뛰지 않는다.
+   - b. 환경 지문을 본다. 어느 쪽이든 prefix·python·pytest 중 하나라도 모르면 `.environmentUnknown`으로 멈춘다. 다르면 `.environmentChanged("Python 3.12.9 → 3.13.1, pytest 8.4.2 → 9.2.0, 가상환경 경로 바뀜" 중 해당 부분)`으로 멈춘다. 바뀌기 전 환경의 더 오래된 기록으로 건너뛰지 않는다.
    - c. `candidate.args == current.args`(정확히 같은 배열)이면 `.found(previous:, skippedNotCompleted:, skippedOtherArgs:)`.
    - d. 아니면(`nil` 포함) `skippedOtherArgs += 1`, 다음.
 4. 다 봤는데 못 찾았을 때:
@@ -160,19 +160,19 @@
 
 | 지난 \ 이번 | P | F | O | N | A |
 |---|---|---|---|---|---|
-| **P** | 계속 통과 | **새 실패** | 비교 제외 | 비교 제외 | 사라진 테스트 |
-| **F** | **회복** | 계속 실패 | 비교 제외 | 비교 제외 | 사라진 테스트 |
-| **O** | 비교 제외 | 비교 제외 | 비교 제외 | 비교 제외 | 사라진 테스트 |
-| **N** | 비교 제외 | 비교 제외 | 비교 제외 | 비교 제외 | 사라진 테스트 |
-| **A** | 새 테스트 | 새 테스트 | 새 테스트 | 새 테스트 | (없음) |
+| P | 계속 통과 | 새 실패 | 비교 제외 | 비교 제외 | 사라진 테스트 |
+| F | 회복 | 계속 실패 | 비교 제외 | 비교 제외 | 사라진 테스트 |
+| O | 비교 제외 | 비교 제외 | 비교 제외 | 비교 제외 | 사라진 테스트 |
+| N | 비교 제외 | 비교 제외 | 비교 제외 | 비교 제외 | 사라진 테스트 |
+| A | 새 테스트 | 새 테스트 | 새 테스트 | 새 테스트 | (없음) |
 
 각 칸의 이유:
 
-- **새 실패·회복**은 양쪽 모두 실제로 돌아 통과·실패로 끝난 테스트에만 쓴다.
-- **오류(error)는 실패 쪽(F)으로 센다.** 팝오버의 "실패 N"과 집계기 verdict가 failed + error를 실패로 보기 때문이다. 목록에는 "· 오류"를 붙여 구분한다(결정 8.2-1).
-- **skip, xfail, xpass**는 "예상된 상태"라 통과·실패 전환으로 세지 않는다. 실패 → skip은 회복이 아니고, xfailed → passed도 회복이 아니다.
-- **미실행(N)과 사라짐(A)은 절대 회복이 아니다.** `-x`로 멈춘 실행(F → N), 삭제·이름 변경(F → A)이 여기에 든다.
-- **새 테스트**가 실패해도 새 실패가 아니다(같은 테스트의 전환이 아니다). 대신 "새 테스트 중 실패 n건" 안내를 따로 보인다.
+- 새 실패·회복은 양쪽 모두 실제로 돌아 통과·실패로 끝난 테스트에만 쓴다.
+- 오류(error)는 실패 쪽(F)으로 센다. 팝오버의 "실패 N"과 집계기 verdict가 failed + error를 실패로 보기 때문이다. 목록에는 "· 오류"를 붙여 구분한다(결정 8.2-1).
+- skip, xfail, xpass는 "예상된 상태"라 통과·실패 전환으로 세지 않는다. 실패 → skip은 회복이 아니고, xfailed → passed도 회복이 아니다.
+- 미실행(N)과 사라짐(A)은 절대 회복이 아니다. `-x`로 멈춘 실행(F → N), 삭제·이름 변경(F → A)이 여기에 든다.
+- 새 테스트가 실패해도 새 실패가 아니다(같은 테스트의 전환이 아니다). 대신 "새 테스트 중 실패 n건" 안내를 따로 보인다.
 - 비교한 테스트 수 = 새 실패 + 회복 + 계속 실패 + 계속 통과. 이 숫자를 "비교 범위"로 보인다.
 
 ### 3.5 비교 결과를 저장하지 않는다
@@ -185,11 +185,11 @@
 
 - **앱 실행:** `RunController.complete(_:outcome:elapsed:)`(RunController.swift 388행)가 `state.results/runIDs/finishedAt`을 쓰고 `publish()`한다. 그다음 `AppDelegate.runStateArrived` → `runStateChanged` → `pushPopoverState()`로 이어진다.
 - **터미널 실행:** `ExternalRunWatcher.finish(_:envID:outcome:elapsed:)`(ExternalRuns.swift 502행)가 `state.results`를 쓰고 `publishIfChanged()`한다. 그다음 `AppDelegate.externalStateArrived` → `pushPopoverState()`로 이어지고, 그 안에서 `RunSnapshot.merged(external:)`가 `results/runIDs/sources/finishedAt`에 넣는다.
-- **기록하는 곳은 하나다.** `AppDelegate.pushPopoverState()`에서 `let merged = runSnapshot.merged(external: externalSnapshot)` 바로 다음, `popoverModel.update` 앞이다. `Notifier.process(registry:snapshot:)`이 같은 merged 스냅샷을 실행 ID로 걸러 한 번만 처리하는 것과 같은 방식이다. 중복을 막는 기준은 이력 안의 `run_id`라서 재시작 뒤에도 유지된다.
+- 기록하는 곳은 하나다. `AppDelegate.pushPopoverState()`에서 `let merged = runSnapshot.merged(external: externalSnapshot)` 바로 다음, `popoverModel.update` 앞이다. `Notifier.process(registry:snapshot:)`이 같은 merged 스냅샷을 실행 ID로 걸러 한 번만 처리하는 것과 같은 방식이다. 중복을 막는 기준은 이력 안의 `run_id`라서 재시작 뒤에도 유지된다.
 
 ### 4.2 새 파일
 
-**`app/Sources/PMHCore/RunHistory.swift`**(저장 모델, 기록, 보존, 저장소):
+`app/Sources/PMHCore/RunHistory.swift`(저장 모델, 기록, 보존, 저장소):
 
 ```swift
 public enum RecordSource: String, Codable { case app, terminal }
@@ -240,7 +240,7 @@ public struct HistoryStore {
 - `finishedAt`은 `snapshot.finishedAt[env] ?? now`다.
 - 한 번에 여럿이 더해지면 `finishedAt` 순으로 붙인다.
 
-**`app/Sources/PMHCore/HistoryComparison.swift`**(비교와 표시 값, 순수 코드):
+`app/Sources/PMHCore/HistoryComparison.swift`(비교와 표시 값, 순수 코드):
 
 ```swift
 public enum HistoryChange: String, Equatable { case newFailure, recovered, stillFailing, stillPassing, newTest, disappeared, excluded }
@@ -295,9 +295,9 @@ public enum HistoryPresentation {
 }
 ```
 
-`not_run`의 반복 번호 세기는 `EnvComparison.rows`의 규칙을 그대로 옮긴 작은 함수로 둔다. `EnvComparison`은 고치지 않는다. 발표 직전에 9단계 코드를 건드리지 않기 위해서다. 주석으로 같은 규칙임을 적는다.
+`not_run`의 반복 번호 세기는 `EnvComparison.rows`의 규칙을 그대로 옮긴 작은 함수로 둔다. 발표 직전이라 9단계 코드인 `EnvComparison`은 고치지 않는다. 주석으로 같은 규칙임을 적는다.
 
-**`app/Sources/PMHApp/HistoryView.swift`:** `HistorySectionModel`을 그리기만 한다. 글꼴과 색은 `ComparisonView`와 같다.
+`app/Sources/PMHApp/HistoryView.swift`: `HistorySectionModel`을 그리기만 한다. 글꼴과 색은 `ComparisonView`와 같다.
 
 ### 4.3 고치는 파일
 
@@ -349,7 +349,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 
 | 경우 | 문구 |
 |---|---|
-| 기록 없음 | "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 앱을 다시 시작해도 유지됩니다." |
+| 기록 없음 | "아직 기록한 실행이 없습니다. 실행이 끝나면 여기에 남고 종료해도 유지됩니다." |
 | 마지막 기록 | "마지막 기록: {끝난 시각} · {앱/터미널} · {status_text}"(시각은 `EnvComparison.finishedText`를 다시 쓴다. 오늘이 아니면 날짜가 붙는다) |
 | 기준 찾음 | "비교 기준: {끝난 시각} 실행({앱/터미널}) · 조건 {인수 또는 '인수 없음'} · 비교한 테스트 {n}건" |
 | 건너뜀이 있으면 안내 | "건너뛴 지난 실행: 정상 완료 아님 {a}건 · 조건 다름 {b}건"(0인 쪽은 뺀다) |
@@ -374,7 +374,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 
 파일은 `app/Tests/PMHCoreTests/HistoryTests.swift`(swift-testing, `@Suite`/`@Test`, `tempDir()`, `t(_:)` 재사용)다. P1은 반드시, P2는 시간이 되면 쓴다.
 
-**HistoryStoreTests**
+HistoryStoreTests
 
 1. P1 `missingFileGivesEmptyWritableHistory`: 빈 이력, 경고 nil, writable true.
 2. P1 `saveThenLoadRoundTrips`: 날짜(초 단위), `args` nil과 `[]`가 그대로 구분되고, `env`·`tests`·`not_run`이 같다.
@@ -382,7 +382,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 4. P1 `newerVersionIsNotWritable`: version 99면 writable false, 경고 있음.
 5. P2 `unreadableFileIsNotWritable`: 권한 000이면 writable false.
 
-**HistoryRecordingTests**
+HistoryRecordingTests
 
 6. P1 `recordsAppAndTerminalResultsOnce`: 앱 결과와 `merged(external:)`로 들어온 터미널 결과가 각각 1건씩 기록된다. source는 app/terminal이다. 같은 스냅샷으로 다시 부르면 `added`가 비어 있다.
 7. P1 `skipsUnregisteredEnvAndMissingRunID`
@@ -390,7 +390,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 9. P1 `keepsNewestTwentyPerEnvironment`: 21건째에 그 환경의 가장 오래된 것이 빠지고 다른 환경 기록은 그대로다.
 10. P1 `summaryEnvDecodesAndToleratesBadShape`: `env` 있음, 없음, 모양 틀림(`"env": 3`)에서 결과 전체가 깨지지 않고 env만 nil이다. `SummaryArgsDecodeTests`와 같은 형식이다.
 
-**HistoryBaselineTests**
+HistoryBaselineTests
 
 11. P1 `firstRunHasNoBaseline`
 12. P1 `skipsInterruptedAndIncompleteToFindLastCompleted`: 완료 → 중단 → 완료에서 기준은 첫 완료, `skippedNotCompleted == 1`.
@@ -403,7 +403,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 19. P1 `otherEnvironmentAndProjectRecordsAreNeverBaselines`: 환경 B·다른 프로젝트의 통과 기록이 환경 A의 회복이 되지 않는다(9단계 `NoCrossEnvironmentRecoveryTests`의 11단계판).
 20. P1 `appAndTerminalRunsOfSameEnvAreComparable`: `env.id`가 UUID와 prefix 해시로 달라도 prefix·버전이 같으면 비교한다.
 
-**HistoryDiffTests**
+HistoryDiffTests
 
 21. P1 `passToFailIsNewFailureAndFailToPassIsRecovery`: 데모와 같은 두 테스트 맞바꿈에서 새 실패 1, 회복 1, 계속 통과, 비교 제외(skip) 개수.
 22. P1 `errorIsFailureSide`: passed → error는 새 실패(이름에 "· 오류"), error → passed는 회복, failed → error는 계속 실패.
@@ -414,7 +414,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 27. P2 `occurrencesAreMatchedSeparately`
 28. P2 `newFailingTestIsNewTestNotNewFailure`
 
-**HistoryPresentationTests**
+HistoryPresentationTests
 
 29. P1 `sectionShowsScopeListsAndSummary`: 5절 문구 상수 그대로.
 30. P1 `emptyStateText`
@@ -422,7 +422,7 @@ skip·xfail·xpass·미실행은 통과·실패 전환으로 세지 않습니다
 32. P1 `buildShowsHistoryOfSelectedEnvironmentOnly`: `ResultPresentation.build(…, history:)`에 다른 환경 기록이 섞이지 않는다. 기존 build 호출(기본 인자)은 그대로 컴파일된다.
 33. P2 `recentListShowsFiveNewestWithChangeText`
 
-**통합(pmh-run, 실제 가상환경, 자동 아님)**
+통합(pmh-run, 실제 가상환경, 자동 아님)
 
 `D`는 저장소 밖 임시 폴더다(예: `~/.pmh-build/it/history`). 사용법은 `$BIN <python> examples/history_demo --data-dir $D`다.
 
@@ -508,7 +508,7 @@ def test_waits_four_seconds():
 ### 7.3 발표 순서
 
 1. ▶ → "실패 1". 실행 이력: "비교하지 않음: 이 환경의 첫 기록입니다."
-2. 터미널에서 `echo 2 > examples/history_demo/.demo_state` → ▶ → 다시 "실패 1". 실행 이력: **새 실패 1** `test_breaks_in_state_2`, **회복 1** `test_fixed_in_state_2`, 비교 기준 줄, "비교한 테스트 4건 · 비교 제외 1".
+2. 터미널에서 `echo 2 > examples/history_demo/.demo_state` → ▶ → 다시 "실패 1". 실행 이력: 새 실패 1 `test_breaks_in_state_2`, 회복 1 `test_fixed_in_state_2`, 비교 기준 줄, "비교한 테스트 4건 · 비교 제외 1".
 3. ▶ 후 4초 안에 ■ → "중단됨". 실행 이력: "비교하지 않음: 이번 실행이 정상 완료되지 않았습니다(중단됨)…". 회복 목록이 없다.
 4. 터미널에서 `cd examples/history_demo && ~/.venvs/pmh-3.13/bin/python -m pytest -k fixed` → 앱에 터미널 결과 "통과". 실행 이력: "비교하지 않음: 실행 조건이 같은 지난 실행이 없습니다(이번 조건: -k fixed)…". 통과했지만 회복으로 보이지 않는다.
 5. ▶(전체) → 기준은 2번 실행. "건너뛴 지난 실행: 정상 완료 아님 1건 · 조건 다름 1건", "새 실패와 회복이 없습니다."
@@ -522,21 +522,21 @@ def test_waits_four_seconds():
 
 | # | 선택지 | 고른 것과 이유 | 다시 볼 조건 |
 |---|---|---|---|
-| A1 저장 | 단일 `history.json` / 프로젝트별 파일 / JSONL 덧붙이기 / SQLite | **단일 JSON.** `projects.json`과 같은 원자적 쓰기와 깨짐 처리를 그대로 쓴다. 의존성이 없고 하루 안에 된다 | 파일이 수 MB를 넘거나 저장 때 팝오버가 멈칫하면 프로젝트별 파일이나 저장 전용 큐로 옮긴다 |
-| A2 기록 지점 | `AppDelegate.pushPopoverState` / `RunController.complete` + `ExternalRunWatcher.finish` | **pushPopoverState 하나.** 앱·터미널 결과가 이미 merged로 합쳐지고, 프로젝트 찾기에 필요한 등록 정보가 메인 스레드에 있다. Notifier와 같은 방식이다. 두 백그라운드 큐에 잠금을 둔 공유 저장소를 만들 필요가 없다 | 기록 누락이 실제로 관찰되면(8.3 위험 1) |
-| A3 기준 규칙 | 같은 조건·같은 지문의 최근 완료 실행 / 바로 앞 기록만 / 조건이 달라도 겹치는 테스트만 비교 | **첫째.** 바로 앞 기록만 쓰면 부분·중단 실행 하나로 비교가 끊긴다. 겹치는 테스트 비교는 `--runxfail`, `-p` 같은 인수가 결과를 바꿔 거짓 회복을 낼 수 있다 | 사용자가 부분 실행끼리 비교를 원하면 |
-| A4 비교 저장 | 표시 때 계산 / 기록 때 diff 저장 | **표시 때 계산.** 낡은 diff가 남지 않고, 규칙을 바꿔도 이전 없이 된다 | 테스트 수천 개에서 화면 갱신이 느리면 |
-| A5 환경 키 | 등록 env id + 지문 / 집계기 `env.id` | **등록 env id + 지문.** `env.id`는 앱(UUID)과 터미널(prefix 해시)이 달라 한 환경이 둘로 갈린다 | 없음 |
+| A1 저장 | 단일 `history.json` / 프로젝트별 파일 / JSONL 덧붙이기 / SQLite | 단일 JSON. `projects.json`과 같은 원자적 쓰기와 깨짐 처리를 그대로 쓴다. 의존성이 없고 하루 안에 된다 | 파일이 수 MB를 넘거나 저장 때 팝오버가 멈칫하면 프로젝트별 파일이나 저장 전용 큐로 옮긴다 |
+| A2 기록 지점 | `AppDelegate.pushPopoverState` / `RunController.complete` + `ExternalRunWatcher.finish` | pushPopoverState 하나. 앱·터미널 결과가 이미 merged로 합쳐지고, 프로젝트 찾기에 필요한 등록 정보가 메인 스레드에 있다. Notifier와 같은 방식이다. 두 백그라운드 큐에 잠금을 둔 공유 저장소를 만들 필요가 없다 | 기록 누락이 실제로 관찰되면(8.3 위험 1) |
+| A3 기준 규칙 | 같은 조건·같은 지문의 최근 완료 실행 / 바로 앞 기록만 / 조건이 달라도 겹치는 테스트만 비교 | 첫째. 바로 앞 기록만 쓰면 부분·중단 실행 하나로 비교가 끊긴다. 겹치는 테스트 비교는 `--runxfail`, `-p` 같은 인수가 결과를 바꿔 거짓 회복을 낼 수 있다 | 사용자가 부분 실행끼리 비교를 원하면 |
+| A4 비교 저장 | 표시 때 계산 / 기록 때 diff 저장 | 표시 때 계산. 낡은 diff가 남지 않고, 규칙을 바꿔도 이전 없이 된다 | 테스트 수천 개에서 화면 갱신이 느리면 |
+| A5 환경 키 | 등록 env id + 지문 / 집계기 `env.id` | 등록 env id + 지문. `env.id`는 앱(UUID)과 터미널(prefix 해시)이 달라 한 환경이 둘로 갈린다 | 없음 |
 
 ### 8.2 정할 것(추천 기본값)
 
-1. **오류(error)를 실패 쪽으로 세나.** 추천: 센다, 목록에 "· 오류" 표시. 대안: 오류 전환을 비교 제외로 둔다.
-2. **보존 개수.** 추천: 환경마다 20건.
-3. **부분 선택 규칙.** 추천: 인수가 정확히 같을 때만 비교. 대안: 겹치는 테스트만 비교하되 회복은 빼고 새 실패만 보인다.
-4. **플러그인 버전 변경.** 추천: 지문에 넣지 않음(집계 규칙은 집계기 버전이 아니라 앱이 고르는 환경의 플러그인이 정한다. 0.3.0 하나뿐). 대안: 지문에 넣어 기준을 끊는다.
-5. **수집 오류 실행.** 추천: 비교하지 않음. 대안: 영향 없는 테스트만 비교.
-6. **선택 항목.** 추천: 최근 5건 목록은 MVP에 넣고, 알림 줄과 캐릭터 문구는 넣지 않는다.
-7. **환경·프로젝트 제거 시 이력.** 추천: 남긴다(MVP). 대안: 제거 때 지우고 확인 상자 문구에 "실행 이력도 지웁니다"를 넣는다.
+1. 오류(error)를 실패 쪽으로 세나. 추천: 센다, 목록에 "· 오류" 표시. 대안: 오류 전환을 비교 제외로 둔다.
+2. 보존 개수. 추천: 환경마다 20건.
+3. 부분 선택 규칙. 추천: 인수가 정확히 같을 때만 비교. 대안: 겹치는 테스트만 비교하되 회복은 빼고 새 실패만 보인다.
+4. 플러그인 버전 변경. 추천: 지문에 넣지 않음(집계 규칙은 집계기 버전이 아니라 앱이 고르는 환경의 플러그인이 정한다. 0.3.0 하나뿐). 대안: 지문에 넣어 기준을 끊는다.
+5. 수집 오류 실행. 추천: 비교하지 않음. 대안: 영향 없는 테스트만 비교.
+6. 선택 항목. 추천: 최근 5건 목록은 MVP에 넣고, 알림 줄과 캐릭터 문구는 넣지 않는다.
+7. 환경·프로젝트 제거 시 이력. 추천: 남긴다(MVP). 대안: 제거 때 지우고 확인 상자 문구에 "실행 이력도 지웁니다"를 넣는다.
 
 ### 8.3 위험
 
@@ -577,12 +577,12 @@ W4의 샘플 부분만 다른 작업과 동시에 해도 안전하다. 나머지
 
 설계의 규칙은 그대로이고, 코드에 맞추느라 달라진 곳과 덧붙인 것만 적는다.
 
-1. **`HistorySectionModel`에 필드 4개를 더했다.** `newFailureCount`, `recoveredCount`, `newFailuresMoreText`, `recoveredMoreText`. 5절의 "50건까지만 그리고 나머지는 'N건 더 있음'"을 모델에서 처리하려면 자르기 전 건수가 필요하다(화면 제목 "새 실패 N"). 기존 필드의 뜻은 같다. `newFailures`·`recovered`는 최대 50개다.
-2. **`environmentDifference`는 `EnvironmentDifference?`를 돌려준다.** nil이 "같다"이고 `.unknown`·`.changed(문구)`가 값이다(4.2의 "nil이면 같다"를 타입으로 옮김). 문구는 지난 기록 → 이번 기록 방향이다.
-3. **`HistoryStore.load()`는 버전을 먼저 본다.** `version`만 읽어 1보다 크면 전체 디코드 없이 "더 새로운 버전"으로 처리한다. 설계대로 전체 디코드를 먼저 하면, 더 새로운 형식의 모양이 달라 실패했을 때 깨진 파일로 오해해 `.broken`으로 옮겨 버린다. 2.4 표의 결과(빈 이력, 저장 안 함, 경고)는 같다.
-4. **`PopoverState.history`는 환경을 고르면 늘 값이 있다.** 기록이 없으면 `emptyText`만 채운 모델이다(5절 "기록 없음" 문구를 보이려는 것).
+1. `HistorySectionModel`에 필드 4개를 더했다. `newFailureCount`, `recoveredCount`, `newFailuresMoreText`, `recoveredMoreText`. 5절의 "50건까지만 그리고 나머지는 'N건 더 있음'"을 모델에서 처리하려면 자르기 전 건수가 필요하다(화면 제목 "새 실패 N"). 기존 필드의 뜻은 같다. `newFailures`·`recovered`는 최대 50개다.
+2. `environmentDifference`는 `EnvironmentDifference?`를 돌려준다. nil이 "같다"이고 `.unknown`·`.changed(문구)`가 값이다(4.2의 "nil이면 같다"를 타입으로 옮김). 문구는 지난 기록 → 이번 기록 방향이다.
+3. `HistoryStore.load()`는 버전을 먼저 본다. `version`만 읽어 1보다 크면 전체 디코드 없이 "더 새로운 버전"으로 처리한다. 설계대로 전체 디코드를 먼저 하면, 더 새로운 형식의 모양이 달라 실패했을 때 깨진 파일로 오해해 `.broken`으로 옮겨 버린다. 2.4 표의 결과(빈 이력, 저장 안 함, 경고)는 같다.
+4. `PopoverState.history`는 환경을 고르면 늘 값이 있다. 기록이 없으면 `emptyText`만 채운 모델이다(5절 "기록 없음" 문구를 보이려는 것).
 5. **안내 줄(`notes`) 순서:** 건너뜀, "새 실패와 회복이 없습니다.", 사라짐, 제외, 새 테스트 실패. 제외 안내는 비교 제외가 1건 이상일 때만 보이고, 상태가 바뀐 것만 " 상태가 바뀐 것: 이름(실패 → skip), …"을 덧붙인다(같은 상태끼리인 skip → skip은 뺀다).
-6. **`pmh-run`은 단일 모드와 `--env` 여러 환경 모드 모두 `--data-dir`이 있을 때 기록한다.** 여러 환경 모드에서는 줄 이름 뒤에 환경 이름이 붙는다(`[이력 기준 pmh-3.9]`). 이력 줄은 `[결과]` 앞에 나온다. 단일 모드 환경 id는 설계대로 `pmh-run`이다.
+6. `pmh-run`은 단일 모드와 `--env` 여러 환경 모드 모두 `--data-dir`이 있을 때 기록한다. 여러 환경 모드에서는 줄 이름 뒤에 환경 이름이 붙는다(`[이력 기준 pmh-3.9]`). 이력 줄은 `[결과]` 앞에 나온다. 단일 모드 환경 id는 설계대로 `pmh-run`이다.
 7. **테스트 수:** 설계 8.3-6의 "기존 266개"는 실제로 277개였다. 이력 테스트 38개를 더해 315개가 통과한다(P1 전부와 P2 4개 포함).
 
 
