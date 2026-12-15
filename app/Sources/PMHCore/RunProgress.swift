@@ -35,7 +35,7 @@ public struct RunProgress: Equatable {
             // setup/call/teardown을 3건으로 세지 않도록 teardown까지 끝난 테스트만 센다.
             if object["phase"] as? String == "teardown", let node = object["nodeid"] as? String {
                 let occurrence = (object["occurrence"] as? Int) ?? 1
-                finished.insert("\(node)#\(occurrence)")
+                finished.insert(TestKey.make(nodeid: node, occurrence: occurrence))
                 done = finished.count
             }
         case "session_start":

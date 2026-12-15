@@ -114,24 +114,21 @@ public enum MapMatching {
             }
         }
 
-        var seen: [String: Int] = [:]
-        for (i, test) in summary.tests.enumerated() {
+        // tests가 앞에 있어 순번 i가 곧 실행 순서다. 같은 키도 거르지 않는다(실행된 것은 사실이다).
+        for (i, item) in TestKey.cases(tests: summary.tests, notRun: summary.notRun).enumerated() {
+            guard let test = item.test else {
+                // not_run은 위치가 없어 이름으로만 맞는다.
+                place(ObservedCase(id: item.key, nodeid: item.nodeid, occurrence: item.occurrence,
+                                   cell: .notRun, order: nil, phases: [], duration: nil), location: nil)
+                continue
+            }
             let observed = ObservedCase(
-                id: "\(test.nodeid)#\(test.occurrence)", nodeid: test.nodeid, occurrence: test.occurrence,
+                id: item.key, nodeid: test.nodeid, occurrence: test.occurrence,
                 cell: ComparisonCell(status: test.status), order: i + 1,
                 phases: TestResult.phaseOrder.compactMap { name in test.phases[name].map { PhaseStep(phase: name, outcome: $0.outcome) } },
                 duration: test.duration)
-            seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
             result.runOrder.append(observed)
             place(observed, location: test.location)
-        }
-        // not_run에는 반복 번호가 없어 EnvComparison.rows와 같은 방법으로 센다. 위치도 없어 이름으로만 맞는다.
-        for nodeid in summary.notRun {
-            let occurrence = (seen[nodeid] ?? 0) + 1
-            seen[nodeid] = occurrence
-            let observed = ObservedCase(id: "\(nodeid)#\(occurrence)", nodeid: nodeid, occurrence: occurrence,
-                                        cell: .notRun, order: nil, phases: [], duration: nil)
-            place(observed, location: nil)
         }
 
         for error in summary.collectionErrors {

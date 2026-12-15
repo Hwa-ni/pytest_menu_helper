@@ -445,7 +445,8 @@ public enum ResultPresentation {
                 ? locationText(path: first?.path, line: first?.line, root: root)
                 : locationText(path: test.location?.path, line: test.location?.line, root: root)
             let title = testTitle(nodeid: test.nodeid, occurrence: test.occurrence)
-            entries.append(FailureEntry(id: "\(test.nodeid)#\(test.occurrence)", title: title, statusLabel: label,
+            entries.append(FailureEntry(id: TestKey.make(nodeid: test.nodeid, occurrence: test.occurrence),
+                                        title: title, statusLabel: label,
                                         tone: test.status == "incomplete" ? .attention : .failed,
                                         locationText: location, summary: summaryLine, sections: sections,
                                         target: EditorTarget.choose(

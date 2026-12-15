@@ -184,24 +184,9 @@ public enum EnvComparison {
             if keyInfo[key] == nil { keyInfo[key] = (nodeid, occurrence); order.append(key) }
         }
         for summary in summaries {
-            var map: [String: ComparisonCell] = [:]
-            // not_run에는 반복 번호가 없어 같은 nodeid의 몇 번째인지 여기서 센다.
-            var seen: [String: Int] = [:]
-            for test in summary.tests {
-                let key = "\(test.nodeid)#\(test.occurrence)"
-                map[key] = ComparisonCell(status: test.status)
-                seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
-                remember(key, test.nodeid, test.occurrence)
-            }
-            for nodeid in summary.notRun {
-                // 집계기는 tests와 not_run이 겹치지 않게 준다. 그래도 겹치면 실제로 보고된 결과가 더 정확하므로 덮어쓰지 않는다.
-                let occurrence = (seen[nodeid] ?? 0) + 1
-                seen[nodeid] = occurrence
-                let key = "\(nodeid)#\(occurrence)"
-                if map[key] == nil { map[key] = .notRun }
-                remember(key, nodeid, occurrence)
-            }
-            cellMaps.append(map)
+            let numbered = TestKey.cells(tests: summary.tests, notRun: summary.notRun)
+            for item in numbered.order { remember(item.key, item.nodeid, item.occurrence) }
+            cellMaps.append(numbered.cells)
         }
         let errorSets: [[String]] = summaries.map { $0.collectionErrors.compactMap(\.nodeid) }
 

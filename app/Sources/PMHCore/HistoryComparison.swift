@@ -119,33 +119,10 @@ public enum HistoryComparison {
         }
     }
 
-    /// 키는 "nodeid#반복 번호"다. not_run에는 반복 번호가 없어 같은 nodeid가 몇 번째인지 세어 붙인다.
-    /// 이 규칙은 EnvComparison.rows와 같다. 9단계 코드를 고치지 않으려고 여기에 따로 둔다.
-    private static func cells(_ record: RunRecord) -> (order: [(key: String, nodeid: String, occurrence: Int)],
-                                                       cells: [String: ComparisonCell]) {
-        var map: [String: ComparisonCell] = [:]
-        var order: [(key: String, nodeid: String, occurrence: Int)] = []
-        var seen: [String: Int] = [:]
-        var listed = Set<String>()
-        for test in record.tests {
-            let key = "\(test.nodeid)#\(test.occurrence)"
-            map[key] = ComparisonCell(status: test.status)
-            seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
-            if listed.insert(key).inserted { order.append((key, test.nodeid, test.occurrence)) }
-        }
-        for nodeid in record.notRun {
-            let occurrence = (seen[nodeid] ?? 0) + 1
-            seen[nodeid] = occurrence
-            let key = "\(nodeid)#\(occurrence)"
-            // 같은 키로 이미 보고된 결과가 있으면 그쪽이 더 정확해 덮어쓰지 않는다.
-            if map[key] == nil { map[key] = .notRun }
-            if listed.insert(key).inserted { order.append((key, nodeid, occurrence)) }
-        }
-        return (order, map)
-    }
-
+    /// 키는 "nodeid#반복 번호"이고 not_run 번호 규칙은 환경 비교와 같은 TestKey에 있다.
     public static func diff(previous: RunRecord, current: RunRecord) -> HistoryDiff {
-        let old = cells(previous), new = cells(current)
+        let old = TestKey.cells(tests: previous.tests, notRun: previous.notRun)
+        let new = TestKey.cells(tests: current.tests, notRun: current.notRun)
         var entries: [HistoryEntry] = []
         for item in new.order {
             let from = old.cells[item.key] ?? .absent
