@@ -76,6 +76,21 @@ struct EnvironmentIndex {
 
 extension Registry {
     func environmentIndex() -> EnvironmentIndex { EnvironmentIndex(self) }
+
+    /// id가 nil이거나 등록에 없으면 nil.
+    public func project(id: UUID?) -> Project? { projects.first { $0.id == id } }
+
+    /// 같은 환경 id가 여러 프로젝트에 있으면 먼저 등록한 프로젝트다(EnvironmentIndex와 같은 규칙).
+    /// 규칙이 다르면 캐릭터·알림과 팝오버가 다른 프로젝트를 가리킨다.
+    public func project(containing envID: String?) -> Project? {
+        guard let envID = envID else { return nil }
+        return projects.first { $0.environment(id: envID) != nil }
+    }
+}
+
+extension Project {
+    /// id가 nil이거나 이 프로젝트에 없으면 nil.
+    public func environment(id: String?) -> PMHEnvironment? { environments.first { $0.id == id } }
 }
 
 /// 환경 이름 기본값: `<...>/<이름>/bin/python`이면 `<이름>`.

@@ -114,24 +114,21 @@ public enum MapMatching {
             }
         }
 
-        var seen: [String: Int] = [:]
-        for (i, test) in summary.tests.enumerated() {
+        // tests가 앞에 있어 순번 i가 곧 실행 순서다. 같은 키도 거르지 않는다(실행된 것은 사실이다).
+        for (i, item) in TestKey.cases(tests: summary.tests, notRun: summary.notRun).enumerated() {
+            guard let test = item.test else {
+                // not_run은 위치가 없어 이름으로만 맞는다.
+                place(ObservedCase(id: item.key, nodeid: item.nodeid, occurrence: item.occurrence,
+                                   cell: .notRun, order: nil, phases: [], duration: nil), location: nil)
+                continue
+            }
             let observed = ObservedCase(
-                id: "\(test.nodeid)#\(test.occurrence)", nodeid: test.nodeid, occurrence: test.occurrence,
+                id: item.key, nodeid: test.nodeid, occurrence: test.occurrence,
                 cell: ComparisonCell(status: test.status), order: i + 1,
                 phases: TestResult.phaseOrder.compactMap { name in test.phases[name].map { PhaseStep(phase: name, outcome: $0.outcome) } },
                 duration: test.duration)
-            seen[test.nodeid] = max(seen[test.nodeid] ?? 0, test.occurrence)
             result.runOrder.append(observed)
             place(observed, location: test.location)
-        }
-        // not_run에는 반복 번호가 없어 EnvComparison.rows와 같은 방법으로 센다. 위치도 없어 이름으로만 맞는다.
-        for nodeid in summary.notRun {
-            let occurrence = (seen[nodeid] ?? 0) + 1
-            seen[nodeid] = occurrence
-            let observed = ObservedCase(id: "\(nodeid)#\(occurrence)", nodeid: nodeid, occurrence: occurrence,
-                                        cell: .notRun, order: nil, phases: [], duration: nil)
-            place(observed, location: nil)
         }
 
         for error in summary.collectionErrors {
@@ -168,12 +165,9 @@ public enum MapMatching {
         return absolute ? "/" + joined : joined
     }
 
-    /// root 아래가 아니면 nil. root 자체도 파일이 아니므로 nil.
+    /// root 아래가 아니면 nil. root 자체("root/" 포함)도 파일이 아니므로 nil.
     static func relativePath(_ absolute: String, root: String) -> String? {
-        let r = trimmedRoot(root)
-        let prefix = r == "/" ? "/" : r + "/"
-        guard absolute.hasPrefix(prefix), absolute.count > prefix.count else { return nil }
-        return String(absolute.dropFirst(prefix.count))
+        PathTools.relative(absolute, under: root).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// parametrize id("[...]")를 떼고 "::"로 나눈다. id 안에 "::"가 있어도 대괄호 앞에서 자르므로 섞이지 않는다.
@@ -375,7 +369,7 @@ public enum MapPresentation {
                 summary = s
                 let env = input.envName ?? "-"
                 let finished = input.finishedAt.map { EnvComparison.finishedText($0, now: now, timeZone: timeZone) } ?? "끝난 시각 모름"
-                let source = input.source == .terminal ? "터미널" : "앱"
+                let source = (input.source ?? .app).label
                 var text = "\(env) · \(finished) · \(source) · \(status) · 실행 순서 \(s.tests.count)건"
                 if !s.notRun.isEmpty { text += " · 미실행 \(s.notRun.count)" }
                 model.resultText = text
@@ -622,19 +616,5 @@ public enum MapPresentation {
     static func clockText(_ date: Date, now: Date, timeZone: TimeZone) -> String {
         let text = EnvComparison.finishedText(date, now: now, timeZone: timeZone)
         return text.hasSuffix(" 끝남") ? String(text.dropLast(3)) : text
-    }
-
-    /// 테스트 P-2가 쓰는 고정 문구 목록. 틀 문구는 예시 값을 넣은 것이다.
-    static var fixedTexts: [String] {
-        [titlePrefix, bannerText, legendText, staticColumnTitle, observedColumnTitle, notScannedText, noResultText,
-         noEnvironmentText, notCollectedText, replayHelp, replayBlockedRunning, replayBlockedNoTests,
-         replayBlockedNotScanned, characterHiddenSuffix, unmatchedSuffix, openButtonHelp,
-         scanningText("pmh-3.13"), partialFailureTitle(1), noPerTestResultText("미완료"), unmatchedTitle(0),
-         ProjectScanner.timeoutText, ProjectScanner.invalidOutputText, ProjectScanner.checkingText,
-         ProjectScanner.scriptMissingText, ProjectScanner.exitFailureText(code: 2, stderr: "x"),
-         ProjectScanner.newerFormatText(2), ProjectScanner.failedText("x"), ProjectScanner.pythonUnusableText("x"),
-         ProjectScanner.pythonTooOldText("3.8.0"), MapReplay.stoppedByRunText, MapReplay.notRunEndText(2)]
-            + [UnmatchedReason.noLocation, .outsideRoot, .excludedDir("x"), .fileNotScanned,
-               .fileNotRead(.syntaxError), .definitionNotFound].map(reasonText)
     }
 }

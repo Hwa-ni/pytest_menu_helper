@@ -3,10 +3,6 @@
 
 import Foundation
 
-public enum RecordSource: String, Codable, Equatable {
-    case app, terminal
-}
-
 /// 기록 종류. finished만 테스트별 결과가 있다.
 public enum RecordKind: String, Codable, Equatable {
     case finished, incomplete
@@ -33,7 +29,7 @@ public struct RunRecord: Codable, Equatable {
     /// 등록 환경 id(RunSnapshot 키). 집계기의 env.id가 아니다.
     public var envID: String
     public var finishedAt: Date
-    public var source: RecordSource
+    public var source: RunSource
     public var kind: RecordKind
     /// 기록 시점의 화면 문구. 재시작 뒤 목록에 그대로 보인다.
     public var statusText: String
@@ -57,7 +53,7 @@ public struct RunRecord: Codable, Equatable {
         case notRun = "not_run"
     }
 
-    public init(runID: String, projectID: UUID, envID: String, finishedAt: Date, source: RecordSource,
+    public init(runID: String, projectID: UUID, envID: String, finishedAt: Date, source: RunSource,
                 kind: RecordKind, statusText: String, state: String? = nil, verdict: String? = nil,
                 exitCode: Int? = nil, counts: [String: Int] = [:], args: [String]? = nil,
                 env: RunEnvironmentInfo? = nil, tests: [RecordedTest] = [], notRun: [String] = []) {
@@ -104,7 +100,7 @@ public struct RunHistory: Codable, Equatable {
             known.insert(runID)
             added.append(Self.record(runID: runID, projectID: entry.project.id, envID: envID, outcome: outcome,
                                      finishedAt: snapshot.finishedAt[envID] ?? now,
-                                     source: snapshot.sources[envID] == .terminal ? .terminal : .app))
+                                     source: snapshot.sources[envID] ?? .app))
         }
         guard !added.isEmpty else { return (self, []) }
         // 한 번에 여럿이 더해지면 끝난 순으로 붙인다. 같으면 환경 id 순이라 결과가 흔들리지 않는다.
@@ -123,7 +119,7 @@ public struct RunHistory: Codable, Equatable {
     }
 
     public static func record(runID: String, projectID: UUID, envID: String, outcome: RunOutcome,
-                              finishedAt: Date, source: RecordSource) -> RunRecord {
+                              finishedAt: Date, source: RunSource) -> RunRecord {
         let text = ResultPresentation.outcomeStatus(outcome).text
         func base(_ kind: RecordKind) -> RunRecord {
             RunRecord(runID: runID, projectID: projectID, envID: envID, finishedAt: finishedAt, source: source,
@@ -154,8 +150,8 @@ public struct HistoryLoadOutcome: Equatable {
     public var writable: Bool
 }
 
-/// 앱이 홈에 쓰는 두 번째 파일이다. 규칙은 ProjectStore와 같고, 읽기 실패 때 저장하지 않는 점만 다르다
-/// (이력은 사용자가 다시 만들 수 없다).
+/// history.json을 읽고 쓴다. 깨진 파일 처리와 writable 규칙은 ProjectStore와 같다.
+/// 다른 점: 전체 디코드 전에 버전을 먼저 보고, 날짜는 ISO8601이며, 크기를 줄이려고 줄바꿈 없이 쓴다.
 public struct HistoryStore {
     public let fileURL: URL
 
@@ -170,8 +166,7 @@ public struct HistoryStore {
 
     /// 던지지 않는다.
     public func load() -> HistoryLoadOutcome {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: fileURL.path) else {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return HistoryLoadOutcome(history: RunHistory(), warning: nil, writable: true)
         }
         let data: Data
@@ -195,24 +190,20 @@ public struct HistoryStore {
             let history = try Self.makeDecoder().decode(RunHistory.self, from: data)
             return HistoryLoadOutcome(history: history, warning: nil, writable: true)
         } catch {
-            let backup = fileURL.appendingPathExtension("broken")
-            try? fm.removeItem(at: backup)
-            let moved = (try? fm.moveItem(at: fileURL, to: backup)) != nil
-            let note = moved ? "원본은 \(backup.lastPathComponent)로 옮겨 두었습니다." : "원본을 옮기지 못했습니다."
+            let quarantine = JSONFile.quarantineBroken(fileURL)
             // 옮기지 못했으면 저장하지 않는다. 저장하면 사용자가 다시 만들 수 없는 원본을 덮어쓴다.
             return HistoryLoadOutcome(
                 history: RunHistory(),
-                warning: "실행 이력 파일이 깨져 있어 빈 이력으로 시작합니다. \(note)",
-                writable: moved)
+                warning: "실행 이력 파일이 깨져 있어 빈 이력으로 시작합니다. \(quarantine.note)",
+                writable: quarantine.moved)
         }
     }
 
     public func save(_ history: RunHistory) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         // 크기를 줄이려고 prettyPrinted는 쓰지 않는다.
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(history).write(to: fileURL, options: .atomic)
+        try JSONFile.write(history, to: fileURL, encoder: encoder)
     }
 }

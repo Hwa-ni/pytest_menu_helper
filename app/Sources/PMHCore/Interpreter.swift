@@ -22,7 +22,7 @@ public enum Interpreter {
     public static func interpret(exitCode: Int32, stdout: Data, stderr: String, timedOut: Bool,
                                  pythonPath: String, repoPath: String?) -> EnvCheck {
         if timedOut {
-            return failure(.timedOut, "검사가 10초 안에 끝나지 않았습니다.")
+            return failure(.timedOut, "검사가 \(Int(EnvironmentChecker.timeout))초 안에 끝나지 않았습니다.")
         }
         if exitCode != 0 {
             return failure(.runFailed, "Python 실행에 실패했습니다(종료 코드 \(exitCode)). \(lastLine(stderr))")
@@ -41,7 +41,7 @@ public enum Interpreter {
         if !isAtLeast(report.pythonVersion, Interpreter.minPython) {
             issues.append(Issue(
                 code: .pythonTooOld, severity: .error,
-                message: "Python \(report.pythonVersionText)은 지원하지 않습니다. 3.9 이상이 필요합니다.",
+                message: "Python \(report.pythonVersionText)은 지원하지 않습니다. \(versionText(minPython)) 이상이 필요합니다.",
                 fixCommand: "uv venv ~/.venvs/<이름> --python 3.12"))
         }
         if report.pytestVersion == nil {
@@ -60,7 +60,7 @@ public enum Interpreter {
             let have = report.pluginVersion.map { "(설치됨 \($0))" } ?? "(버전 확인 불가)"
             issues.append(Issue(
                 code: .pluginOutdated, severity: .actionNeeded,
-                message: "플러그인 업데이트가 필요합니다 \(have). 앱이 정한 실행 ID(PMH_RUN_ID)는 \(minPluginVersion.map(String.init).joined(separator: ".")) 이상에서 지원합니다.",
+                message: "플러그인 업데이트가 필요합니다 \(have). 앱이 정한 실행 ID(PMH_RUN_ID)는 \(versionText(minPluginVersion)) 이상에서 지원합니다.",
                 fixCommand: installPlugin))
         }
         // 0.2.x는 터미널 실행의 pid가 없어 끝났는지 확인할 수 없다. 구버전 안내가 이미 있으면 같은 명령을 두 번 넣지 않는다.
@@ -68,7 +68,7 @@ public enum Interpreter {
            !isAtLeast(versionNumbers(report.pluginVersion), terminalPluginVersion) {
             issues.append(Issue(
                 code: .pluginNoTerminalSupport, severity: .actionNeeded,
-                message: "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 \(terminalPluginVersion.map(String.init).joined(separator: ".")) 이상이 필요합니다(설치됨 \(report.pluginVersion ?? "?")). 앱에서 실행하는 데는 문제없습니다.",
+                message: "다른 터미널에서 실행한 pytest를 정확히 감지하려면 플러그인 \(versionText(terminalPluginVersion)) 이상이 필요합니다(설치됨 \(report.pluginVersion ?? "?")). 앱에서 실행하는 데는 문제없습니다.",
                 fixCommand: installPlugin))
         }
         if report.fastapiVersion == nil {
@@ -80,6 +80,9 @@ public enum Interpreter {
         let status = issues.map(\.severity).max() ?? .ready
         return EnvCheck(status: status, report: report, issues: issues)
     }
+
+    /// [3, 9]는 "3.9". 안내 문구의 버전을 상수에서 만들어 상수만 바꾸고 문구를 빠뜨리는 일이 없게 한다.
+    static func versionText(_ version: [Int]) -> String { version.map(String.init).joined(separator: ".") }
 
     static func lastLine(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""

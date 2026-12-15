@@ -20,9 +20,8 @@ public struct SelectionMemory: Equatable {
         if !shown { projectID = nil; envID = nil; shown = true }
         // 보던 환경이 아직 돌고 있으면 그대로 둔다. 아니면 [모두 실행] 뒤 가장 나중에 시작한 다른 환경으로 옮긴다.
         if let current = envID, DefaultSelection.isLive(current, snapshot),
-           registry.projects.contains(where: { p in p.environments.contains { $0.id == current } }) { return }
-        if let live = DefaultSelection.liveEnvID(snapshot),
-           let project = registry.projects.first(where: { p in p.environments.contains { $0.id == live } }) {
+           registry.project(containing: current) != nil { return }
+        if let live = DefaultSelection.liveEnvID(snapshot), let project = registry.project(containing: live) {
             projectID = project.id; envID = live
         }
     }
@@ -42,8 +41,7 @@ public struct SelectionMemory: Equatable {
 
     /// 알림·캐릭터 클릭에 쓴다. 등록에 없으면 아무것도 바꾸지 않는다.
     public mutating func focus(envID: String?, registry: Registry) {
-        guard let envID = envID,
-              let project = registry.projects.first(where: { p in p.environments.contains { $0.id == envID } }) else { return }
+        guard let envID = envID, let project = registry.project(containing: envID) else { return }
         projectID = project.id; self.envID = envID; shown = true
     }
 

@@ -141,8 +141,8 @@ public enum MapSessionRules {
     /// 등록에서 빠진 환경은 고른 환경이 아직 바뀌기 전이어도 멈춘다. 남기면 캐릭터가 지운 환경의 재생을 계속 보인다.
     public static func replayStopReason(planEnvID: String, planRunID: String?, registry: Registry, projectID: UUID?,
                                         selectedEnvID: String?, currentRunID: String?) -> String? {
-        guard let project = registry.projects.first(where: { $0.id == projectID }) else { return "프로젝트 제거됨" }
-        if !project.environments.contains(where: { $0.id == planEnvID }) { return "환경 제거됨" }
+        guard let project = registry.project(id: projectID) else { return "프로젝트 제거됨" }
+        if project.environment(id: planEnvID) == nil { return "환경 제거됨" }
         if selectedEnvID != planEnvID { return "환경 바뀜" }
         if currentRunID != planRunID { return "관측 결과 바뀜" }
         return nil
