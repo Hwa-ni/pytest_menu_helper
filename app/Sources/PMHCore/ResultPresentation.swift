@@ -184,12 +184,18 @@ public struct PopoverState: Equatable {
 }
 
 public enum ResultPresentation {
-    /// 순서가 곧 화면 순서다. 미실행은 결과가 아니라 "시작 못 함"이라 중립 색, 미완료는 판정이 없어 주의 색이다.
+    /// 상태 라벨과 색의 유일한 원본. 순서가 곧 화면 순서다(건수 칸, 건수 문구 countsText).
+    /// 환경 비교 칸(ComparisonCell), 실패 목록, 확인이 필요한 테스트도 여기서 라벨과 색을 가져온다.
+    /// 미실행은 결과가 아니라 "시작 못 함"이라 중립 색, 미완료는 판정이 없어 주의 색이다.
     static let countOrder: [(key: String, label: String, tone: StatusTone)] = [
         ("passed", "통과", .passed), ("failed", "실패", .failed), ("error", "오류", .failed),
         ("skipped", "skip", .attention), ("xfailed", "xfail", .attention), ("xpassed", "xpass", .attention),
         ("not_run", "미실행", .idle), ("incomplete", "미완료", .attention),
     ]
+
+    /// countOrder를 키로 찾는다. 표에 없는 키는 nil.
+    static let countMeta: [String: (label: String, tone: StatusTone)] =
+        Dictionary(uniqueKeysWithValues: countOrder.map { ($0.key, ($0.label, $0.tone)) })
 
     // MARK: 건수
 
@@ -425,9 +431,9 @@ public enum ResultPresentation {
                 sections: [FailureSection(title: "수집 단계", message: f?.message, detail: f?.detail)],
                 target: EditorTarget.choose(failure: SourceLocation(path: f?.path, line: f?.line), definition: nil)))
         }
-        let labels: [String: String] = ["failed": "실패", "error": "오류", "incomplete": "미완료"]
+        let listed: Set = ["failed", "error", "incomplete"]
         for test in summary.tests {
-            guard let label = labels[test.status] else { continue }
+            guard listed.contains(test.status), let label = countMeta[test.status]?.label else { continue }
             let failures = test.failures
             var sections = failures.map { FailureSection(title: "\($0.phase) 단계", message: $0.failure.message, detail: $0.failure.detail) }
             var summaryLine = failures.first?.failure.message
@@ -481,7 +487,7 @@ public enum ResultPresentation {
         }
         let groups = buckets.map { key, value -> AttentionGroup in
             // 라벨과 색은 countOrder에서 가져온다. 따로 적으면 두 곳의 표기가 어긋난다.
-            let meta = countOrder.first { $0.key == value.status }
+            let meta = countMeta[value.status]
             let label = meta?.label ?? value.status
             let reasonText = value.reason ?? attentionNoReasonText
             return AttentionGroup(id: key, status: value.status, statusLabel: label, tone: meta?.tone ?? .attention,

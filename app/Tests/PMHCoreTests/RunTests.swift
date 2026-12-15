@@ -537,8 +537,9 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
     @Test func interruptedRunShowsNotRunCount() {
         let s = RunSummary(state: "interrupted", verdict: nil, exitCode: 2,
                            counts: ["passed": 2, "failed": 0, "incomplete": 1, "not_run": 2])
-        #expect(s.countsText == "통과 2 · 실패 0 · 미완료 1 · 미실행 2")
-        #expect(RunOutcome.finished(s).title == "중단됨 · 통과 2 · 실패 0 · 미완료 1 · 미실행 2")
+        // 순서는 팝오버 건수 칸과 같다(미실행이 미완료 앞).
+        #expect(s.countsText == "통과 2 · 실패 0 · 미실행 2 · 미완료 1")
+        #expect(RunOutcome.finished(s).title == "중단됨 · 통과 2 · 실패 0 · 미실행 2 · 미완료 1")
     }
 
     @Test func zeroNotRunIsHidden() {

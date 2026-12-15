@@ -32,30 +32,39 @@ public enum ComparisonCell: Equatable {
         }
     }
 
-    /// 팝오버 세부 건수와 같은 말을 쓴다.
+    /// 건수 표(ResultPresentation.countOrder)에 있는 칸은 표의 라벨과 색을 쓴다. 팝오버 건수 칸과 같은 말이 된다.
+    private var countEntry: (label: String, tone: StatusTone)? {
+        let key: String
+        switch self {
+        case .passed: key = "passed"
+        case .failed: key = "failed"
+        case .error: key = "error"
+        case .skipped: key = "skipped"
+        case .xfailed: key = "xfailed"
+        case .xpassed: key = "xpassed"
+        case .incomplete: key = "incomplete"
+        case .notRun: key = "not_run"
+        case .absent, .collectionError, .other: return nil
+        }
+        return ResultPresentation.countMeta[key]
+    }
+
     public var label: String {
         switch self {
-        case .passed: return "통과"
-        case .failed: return "실패"
-        case .error: return "오류"
-        case .skipped: return "skip"
-        case .xfailed: return "xfail"
-        case .xpassed: return "xpass"
-        case .incomplete: return "미완료"
-        case .notRun: return "미실행"
         case .absent: return "없음"
         case .collectionError: return "수집 오류"
         case .other(let s): return s
+        default: return countEntry?.label ?? "-"
         }
     }
 
-    /// 실패·오류·수집 오류는 빨강, 시작 못 함·없음은 중립, 나머지는 주의.
+    /// 수집 오류는 빨강, 없음은 중립, 모르는 값은 주의. 나머지는 건수 표의 색이다.
     public var tone: StatusTone {
         switch self {
-        case .passed: return .passed
-        case .failed, .error, .collectionError: return .failed
-        case .skipped, .xfailed, .xpassed, .incomplete, .other: return .attention
-        case .notRun, .absent: return .idle
+        case .absent: return .idle
+        case .collectionError: return .failed
+        case .other: return .attention
+        default: return countEntry?.tone ?? .attention
         }
     }
 }

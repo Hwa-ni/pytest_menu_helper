@@ -223,17 +223,13 @@ public struct RunSummary: Equatable, Decodable {
         }
     }
 
-    /// 통과·실패는 항상, 나머지는 0이 아닐 때만 보인다.
+    /// 통과·실패는 항상, 나머지는 0이 아닐 때만 보인다. 순서와 라벨은 팝오버 건수 칸과 같다(ResultPresentation.countOrder).
     public var countsText: String {
-        func n(_ key: String) -> Int { counts[key] ?? 0 }
-        var parts = ["통과 \(n("passed"))", "실패 \(n("failed"))"]
-        for (key, label) in [("error", "오류"), ("skipped", "skip"), ("xfailed", "xfail"),
-                             ("xpassed", "xpass"), ("incomplete", "미완료"),
-                             // not_run: 수집됐지만 시작도 못 한 테스트(중지·-x 등)
-                             ("not_run", "미실행")] where n(key) > 0 {
-            parts.append("\(label) \(n(key))")
-        }
-        return parts.joined(separator: " · ")
+        ResultPresentation.countOrder.compactMap { item -> String? in
+            let n = counts[item.key] ?? 0
+            let always = item.key == "passed" || item.key == "failed"
+            return always || n > 0 ? "\(item.label) \(n)" : nil
+        }.joined(separator: " · ")
     }
 }
 
