@@ -273,8 +273,8 @@ public enum HistoryPresentation {
         model.recoveredCount = recoveries.count
         model.newFailures = Array(failures.prefix(max))
         model.recovered = Array(recoveries.prefix(max))
-        if failures.count > max { model.newFailuresMoreText = "\(failures.count - max)건 더 있음" }
-        if recoveries.count > max { model.recoveredMoreText = "\(recoveries.count - max)건 더 있음" }
+        model.newFailuresMoreText = ResultPresentation.moreText(hidden: failures.count - max)
+        model.recoveredMoreText = ResultPresentation.moreText(hidden: recoveries.count - max)
 
         var summary = "계속 실패 \(diff.count(.stillFailing)) · 계속 통과 \(diff.count(.stillPassing))"
         for (change, label) in [(HistoryChange.newTest, "새 테스트"), (.disappeared, "사라진 테스트"), (.excluded, "비교 제외")] {

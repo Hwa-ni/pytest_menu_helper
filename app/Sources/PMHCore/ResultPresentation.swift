@@ -83,10 +83,7 @@ public struct AttentionGroup: Equatable, Identifiable {
     public var count: Int { titles.count }
     /// 수천 건을 한 번에 그리면 팝오버가 느려져 attentionMaxShown개까지만 그린다.
     public var shownTitles: [String] { Array(titles.prefix(ResultPresentation.attentionMaxShown)) }
-    public var moreText: String? {
-        let hidden = titles.count - ResultPresentation.attentionMaxShown
-        return hidden > 0 ? "\(hidden)건 더 있음" : nil
-    }
+    public var moreText: String? { ResultPresentation.moreText(hidden: titles.count - ResultPresentation.attentionMaxShown) }
 }
 
 public struct EnvDetailModel: Equatable {
@@ -468,6 +465,9 @@ public enum ResultPresentation {
     public static let attentionMaxShown = 50
 
     public static let attentionNoReasonText = "이유 기록 없음"
+
+    /// 잘린 목록 끝의 "N건 더 있음". 숨긴 것이 없으면 nil. 문구가 다른 곳(" 외 N건" 등)은 쓰지 않는다.
+    public static func moreText(hidden: Int) -> String? { hidden > 0 ? "\(hidden)건 더 있음" : nil }
 
     /// xpass가 맨 앞인 이유: 실패할 줄 알았는데 통과한 것이라 표시를 지워야 할 가능성이 가장 크다.
     static let attentionStatusOrder = ["xpassed", "xfailed", "skipped"]

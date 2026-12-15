@@ -342,7 +342,7 @@ private final class WatchFixture {
 
     @Test func noticeForUnregisteredEnvironmentDisappearsOnceRegistered() {
         let project = Project(path: "/p", environments: [env])
-        let run = UnregisteredRun(runID: "x", projectID: project.id, environmentPath: "/Users/me/.venvs/other", seenAt: Date())
+        let run = UnregisteredRun(runID: "x", projectID: project.id, environmentPath: "/Users/me/.venvs/other")
         let notice = ResultPresentation.terminalNotice(project: project, unregistered: [run], checks: ["e": check()], home: "/Users/me")
         #expect(notice == "등록하지 않은 Python 환경(~/.venvs/other)에서 실행한 pytest를 감지했습니다. \"+ 환경 추가\"로 등록하면 결과가 보입니다.")
         let registered = ResultPresentation.terminalNotice(project: project, unregistered: [run],
@@ -356,7 +356,7 @@ private final class WatchFixture {
         let project = Project(path: "/p", environments: [other, env])
         var snap = RunSnapshot()
         snap.external["e"] = active()
-        snap.unregistered = [UnregisteredRun(runID: "u", projectID: project.id, environmentPath: "/x", seenAt: Date())]
+        snap.unregistered = [UnregisteredRun(runID: "u", projectID: project.id, environmentPath: "/x")]
         let state = ResultPresentation.build(registry: Registry(projects: [project]), checks: ["e": check(), "o": check()],
                                              snapshot: snap, preferredProjectID: nil, preferredEnvID: nil)
         #expect(state.selectedEnvID == "e") // 터미널에서 돌고 있는 환경을 먼저 보여 준다

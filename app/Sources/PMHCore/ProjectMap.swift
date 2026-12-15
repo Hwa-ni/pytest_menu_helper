@@ -617,18 +617,4 @@ public enum MapPresentation {
         let text = EnvComparison.finishedText(date, now: now, timeZone: timeZone)
         return text.hasSuffix(" 끝남") ? String(text.dropLast(3)) : text
     }
-
-    /// 테스트 P-2가 쓰는 고정 문구 목록. 틀 문구는 예시 값을 넣은 것이다.
-    static var fixedTexts: [String] {
-        [titlePrefix, bannerText, legendText, staticColumnTitle, observedColumnTitle, notScannedText, noResultText,
-         noEnvironmentText, notCollectedText, replayHelp, replayBlockedRunning, replayBlockedNoTests,
-         replayBlockedNotScanned, characterHiddenSuffix, unmatchedSuffix, openButtonHelp,
-         scanningText("pmh-3.13"), partialFailureTitle(1), noPerTestResultText("미완료"), unmatchedTitle(0),
-         ProjectScanner.timeoutText, ProjectScanner.invalidOutputText, ProjectScanner.checkingText,
-         ProjectScanner.scriptMissingText, ProjectScanner.exitFailureText(code: 2, stderr: "x"),
-         ProjectScanner.newerFormatText(2), ProjectScanner.failedText("x"), ProjectScanner.pythonUnusableText("x"),
-         ProjectScanner.pythonTooOldText("3.8.0"), MapReplay.stoppedByRunText, MapReplay.notRunEndText(2)]
-            + [UnmatchedReason.noLocation, .outsideRoot, .excludedDir("x"), .fileNotScanned,
-               .fileNotRead(.syntaxError), .definitionNotFound].map(reasonText)
-    }
 }

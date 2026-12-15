@@ -223,10 +223,9 @@ public struct UnregisteredRun: Equatable {
     public var projectID: UUID
     /// 구버전이면 python 실제 경로를 대신 쓴다.
     public var environmentPath: String
-    public var seenAt: Date
 
-    public init(runID: String, projectID: UUID, environmentPath: String, seenAt: Date) {
-        self.runID = runID; self.projectID = projectID; self.environmentPath = environmentPath; self.seenAt = seenAt
+    public init(runID: String, projectID: UUID, environmentPath: String) {
+        self.runID = runID; self.projectID = projectID; self.environmentPath = environmentPath
     }
 }
 
@@ -391,8 +390,7 @@ public final class ExternalRunWatcher {
             if !t.unregisteredRecorded {
                 t.unregisteredRecorded = true
                 let path = start.envPrefix ?? start.pythonPath ?? "(알 수 없는 환경)"
-                state.unregistered.insert(UnregisteredRun(runID: t.runID, projectID: projectID,
-                                                          environmentPath: path, seenAt: now()), at: 0)
+                state.unregistered.insert(UnregisteredRun(runID: t.runID, projectID: projectID, environmentPath: path), at: 0)
                 if state.unregistered.count > Self.unregisteredLimit {
                     state.unregistered.removeLast(state.unregistered.count - Self.unregisteredLimit)
                 }
