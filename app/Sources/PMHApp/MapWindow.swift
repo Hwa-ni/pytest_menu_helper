@@ -131,7 +131,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
 
     // MARK: 값 만들기
 
-    private var project: Project? { projectID.flatMap { id in registry.projects.first { $0.id == id } } }
+    private var project: Project? { registry.project(id: projectID) }
 
     private func currentScanState() -> MapScanState {
         guard let project = project, let cached = scans[project.id], cached.path == project.path else { return .notScanned }
@@ -152,7 +152,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
             model.selectedEnvID = selected.envID
         }
         let envID = model.selectedEnvID
-        let env = envs.first { $0.id == envID }
+        let env = project.environment(id: envID)
         let folderMissing = missingFolders.contains(project.id)
         let blocked = MapPresentation.scanBlockedReason(folderMissing: folderMissing, scriptAvailable: scriptURL != nil,
                                                         hasEnvironment: env != nil, check: envID.flatMap { checks[$0] })
@@ -192,7 +192,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
 
     private func startScan() {
         guard let project = project, let envID = model.selectedEnvID,
-              let env = project.environments.first(where: { $0.id == envID }) else { return }
+              let env = project.environment(id: envID) else { return }
         if case .scanning = currentScanState() { return }
         guard let script = scriptURL?.path else { return }
         stop(note: nil, notify: true, reason: "다시 스캔")
@@ -206,7 +206,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
             let elapsed = Date().timeIntervalSince(started)
             MainRunLoop.perform {
                 guard let self = self, self.scanTokens[projectID] == token else { return }
-                let current = self.registry.projects.first(where: { $0.id == projectID })
+                let current = self.registry.project(id: projectID)
                 guard MapSessionRules.scanResultApplies(requestedPath: root, currentPath: current?.path) else {
                     // 스캔 도중 폴더를 다시 지정했다. 옛 폴더의 맵을 새 경로로 저장하면 안 된다.
                     self.scans[projectID] = nil
@@ -254,7 +254,7 @@ final class MapWindowController: NSObject, NSWindowDelegate {
               let envID = model.selectedEnvID,
               MapSessionRules.modelIsCurrent(modelRunID: current.runID, liveRunID: snapshot.runIDs[envID]),
               let outcome = snapshot.results[envID],
-              let env = project?.environments.first(where: { $0.id == envID }) else { NSSound.beep(); return }
+              let env = project?.environment(id: envID) else { NSSound.beep(); return }
         let runID = snapshot.runIDs[envID] ?? "unknown"
         guard let plan = MapReplay.plan(runID: runID, envID: envID, envName: env.name, outcome: outcome,
                                         source: snapshot.sources[envID], match: match) else { NSSound.beep(); return }

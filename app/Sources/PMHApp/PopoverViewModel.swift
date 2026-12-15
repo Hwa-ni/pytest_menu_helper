@@ -182,7 +182,7 @@ final class PopoverViewModel: ObservableObject {
     /// 후보는 이 프로젝트의 .venv와 ~/.venvs에서 찾고(파일 존재만 확인), 이미 등록한 경로는 뺀다.
     func openAddForm(for projectID: UUID? = nil) {
         guard let id = projectID ?? state.selectedProjectID,
-              let project = registry.projects.first(where: { $0.id == id }) else { return }
+              let project = registry.project(id: id) else { return }
         let registered = Set(project.environments.map(\.pythonPath))
         let candidates = PythonCandidates.find(projectPath: project.path).filter { !registered.contains($0.path) }
         form = EnvironmentFormState(projectID: id, candidates: candidates)
@@ -199,7 +199,7 @@ final class PopoverViewModel: ObservableObject {
     /// 중복 판정은 폼을 연 시점이 아니라 지금 등록 정보로 한다. 그사이 같은 경로가 추가됐을 수 있다.
     func submitForm() {
         guard var current = form else { return }
-        guard let project = registry.projects.first(where: { $0.id == current.projectID }) else { form = nil; return }
+        guard let project = registry.project(id: current.projectID) else { form = nil; return }
         switch current.submission(registeredPaths: Set(project.environments.map(\.pythonPath))) {
         case .invalid(let message):
             current.error = message

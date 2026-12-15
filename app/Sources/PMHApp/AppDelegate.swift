@@ -33,8 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private let store = ProjectStore()
     private var registry = Registry()
     private var loadWarning: String?
-    /// 다음 저장이 성공하면 지운다.
-    private var saveError: String?
+    /// writable이 false면 등록 파일을 쓰지 않는다. 저장 실패 문구는 다음 저장이 성공하면 지운다.
+    private var registrySave = SaveStatus(writable: true)
     private var checks: [String: EnvCheck] = [:] // 없으면 검사 중
     /// 여기서 메인 런루프의 common 모드로 다시 넘긴다(runStateArrived 참고).
     private let notifyQueue = DispatchQueue(label: "pmh.menu-notify")
@@ -62,12 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private let notifier = Notifier()
     /// resolvedPaths를 쓰므로 lazy다. 파일 위치는 config.json의 events_dir와 상관없다.
     private lazy var historyStore = HistoryStore(fileURL: resolvedPaths.paths.historyFile)
-    private var history = RunHistory()
-    private var historyWarning: String?
-    /// false면 저장하지 않는다(읽지 못했거나 더 새로운 버전이라 원본을 덮어쓰면 안 될 때).
-    private var historyWritable = true
-    /// 다음 저장이 성공하면 지운다.
-    private var historySaveError: String?
+    private lazy var historyKeeper = HistoryKeeper(store: historyStore)
+    /// 읽지 못한 등록 파일을 빈 목록으로 덮어쓰지 않으려고 저장을 끈 세션임을 알린다.
+    private static let notSavedNotice = "이번 실행에서 바꾼 등록 내용은 저장되지 않습니다."
     private static let historyLog = Logger(subsystem: AppLog.subsystem, category: "history")
     private var missingFolders: Set<UUID> = []
     /// 팝오버를 새로 열면 지운다.
@@ -94,10 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let outcome = store.load()
         registry = outcome.registry
         loadWarning = outcome.warning
-        let historyOutcome = historyStore.load()
-        history = historyOutcome.history
-        historyWarning = historyOutcome.warning
-        historyWritable = historyOutcome.writable
+        registrySave = SaveStatus(writable: outcome.writable)
         refreshProjectFolders()
         for project in registry.projects { for env in project.environments { recheck(env) } }
         pushPopoverState()
@@ -178,17 +172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let merged = runSnapshot.merged(external: externalSnapshot)
         // 화면·알림보다 먼저 기록해야 방금 끝난 실행의 비교가 같은 갱신에 보인다.
         // 기록하는 곳은 여기 하나다. 중복은 이력 안의 run_id로 막아 재시작 뒤에도 유지된다.
-        let recorded = history.recording(registry: registry, snapshot: merged)
-        if !recorded.added.isEmpty {
-            history = recorded.history
-            saveHistory()
-            logHistory(recorded.added)
-        }
+        let recorded = historyKeeper.record(registry: registry, snapshot: merged)
+        if !recorded.isEmpty { logHistory(recorded) }
         popoverModel.update(registry: registry, checks: checks, snapshot: merged,
-                            notices: [loadWarning, historyWarning, saveError, historySaveError, resolvedPaths.warning,
+                            notices: [loadWarning, registrySave.writable ? nil : Self.notSavedNotice, historyKeeper.loadWarning,
+                                      registrySave.error, historyKeeper.saveError, resolvedPaths.warning,
                                       relocateError].compactMap { $0 },
-                            missingFolders: missingFolders, history: history,
-                            historySaving: historyWritable && historySaveError == nil)
+                            missingFolders: missingFolders, history: historyKeeper.history,
+                            historySaving: historyKeeper.saving)
         // 이미 처리한 실행 ID는 Notifier가 걸러, 진행 갱신마다 불러도 실행당 한 번만 결정한다.
         notifier.process(registry: registry, snapshot: merged)
         let live = CharacterPresentation.state(registry: registry, snapshot: merged)
@@ -434,20 +425,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 화면에서 버튼을 꺼 두지만, 화면 갱신 전에 눌렸을 때를 대비해 실행 가능 여부를 여기서도 확인한다.
     /// 두 번 눌리거나 상한이 찼으면 컨트롤러가 거절하고 소리로만 알린다.
     private func runPytest(envID: String) {
-        for project in registry.projects {
-            guard let env = project.environments.first(where: { $0.id == envID }) else { continue }
-            guard let check = checks[envID], RunEligibility.reason(for: check) == nil else { NSSound.beep(); return }
-            if controller.start(envID: env.id, pythonPath: env.pythonPath, projectPath: project.path) == .limitReached {
-                NSSound.beep()
-            }
-            return
+        guard let project = registry.project(containing: envID), let env = project.environment(id: envID) else { return }
+        guard let check = checks[envID], RunEligibility.reason(for: check) == nil else { NSSound.beep(); return }
+        if controller.start(envID: env.id, pythonPath: env.pythonPath, projectPath: project.path) == .limitReached {
+            NSSound.beep()
         }
     }
 
     /// 대상 고르기는 화면 버튼과 같은 함수(runAllTargets)를 써야 켜 둔 환경과 시작하는 환경이 어긋나지 않는다.
     /// 시작한 환경이 하나도 없으면 소리로만 알린다. 어떤 환경이 묶음에 들어갔는지는 로그로 확인한다.
     private func runAll(_ projectID: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = registry.project(id: projectID) else { return }
         let targets = ResultPresentation.runAllTargets(project: project, checks: checks)
             .map { RunTarget(envID: $0.id, pythonPath: $0.pythonPath) }
         guard !targets.isEmpty else { NSSound.beep(); return }
@@ -460,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 보이지 않는 프로젝트의 실행까지 멈추면 사용자가 예상하지 못한다.
     /// 차례 기다림을 먼저 취소한다. 실행 중인 것을 먼저 멈추면 그 자리에 대기 환경이 시작된다.
     private func stopAll(_ projectID: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = registry.project(id: projectID) else { return }
         let actives = controller.snapshot.actives
         let mine = project.environments.compactMap { actives[$0.id] }
         for active in mine where active.isQueued { controller.stop(envID: active.envID) }
@@ -497,21 +485,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
 
     private func recheckProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
+        guard let project = registry.project(id: id) else { return }
         refreshProjectFolders()
         project.environments.forEach(recheck)
         pushPopoverState()
     }
 
     private func recheckEnvironment(_ envID: String) {
-        for project in registry.projects {
-            if let env = project.environments.first(where: { $0.id == envID }) {
-                refreshProjectFolders()
-                recheck(env)
-                pushPopoverState()
-                return
-            }
-        }
+        guard let env = registry.project(containing: envID)?.environment(id: envID) else { return }
+        refreshProjectFolders()
+        recheck(env)
+        pushPopoverState()
     }
 
     // MARK: 등록 변경
@@ -528,18 +512,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             panel.allowsMultipleSelection = false
             guard panel.runModal() == .OK, let url = panel.url else { return }
             let path = url.path
-            let projectID: UUID
-            if let existing = self.registry.projects.first(where: { $0.path == path }) {
-                projectID = existing.id
-            } else {
-                let project = Project(path: path)
-                self.registry.projects.append(project)
+            let added = RegistryEditor.addProject(path: path, to: self.registry)
+            if added.added {
+                self.registry = added.registry
                 self.persist()
                 self.pushPopoverState()
-                projectID = project.id
             }
-            self.popoverModel.selectProject(projectID)
-            self.popoverModel.openAddForm(for: projectID)
+            self.popoverModel.selectProject(added.projectID)
+            self.popoverModel.openAddForm(for: added.projectID)
         }
     }
 
@@ -562,15 +542,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     /// 프로젝트가 없거나 같은 경로가 이미 있으면 nil(폼이 이유를 보여 준다).
     private func addEnvironment(to projectID: UUID, pythonPath: String, name: String) -> String? {
-        guard let pi = registry.projects.firstIndex(where: { $0.id == projectID }) else { return nil }
-        // 폼에서 이미 확인하지만 그사이 등록이 바뀌었을 수 있다.
-        if registry.projects[pi].environments.contains(where: { $0.pythonPath == pythonPath }) { return nil }
-        let env = PMHEnvironment(name: name, pythonPath: pythonPath)
-        registry.projects[pi].environments.append(env)
+        guard let added = RegistryEditor.addEnvironment(pythonPath: pythonPath, name: name, to: projectID, in: registry)
+        else { return nil }
+        registry = added.registry
         persist()
-        recheck(env)
+        recheck(added.environment)
         pushPopoverState()
-        return env.id
+        return added.environment.id
     }
 
     /// 화면용 runSnapshot이 아니라 컨트롤러의 현재 상태를 읽는다. 알림이 메인에 닿기 전에 시작된 실행도 놓치지 않기 위함이다.
@@ -578,27 +556,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     /// 실행 중이면 아무것도 하지 않는다. 화면에서 꺼 두지만 갱신 전에 눌렸을 때(방금 실행 시작)를 대비한다.
     private func removeProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
-        if ManagementPresentation.projectRemovalBlockedReason(project, activeEnvIDs: activeEnvIDs) != nil {
-            NSSound.beep(); return
-        }
-        project.environments.forEach { checks[$0.id] = nil }
-        registry.projects.removeAll { $0.id == id }
-        persist()
-        pushPopoverState()
+        applyRemoval(RegistryEditor.removeProject(id, from: registry, activeEnvIDs: activeEnvIDs))
     }
 
     /// 실행 중이면 아무것도 하지 않는다.
     private func removeEnvironment(_ envID: String, from projectID: UUID) {
-        // 화면이 갱신되기 전에 눌렸을 때를 대비한다.
-        if ManagementPresentation.environmentRemovalBlockedReason(envID: envID, activeEnvIDs: activeEnvIDs) != nil {
-            NSSound.beep(); return
+        // 화면이 갱신되기 전에 눌렸을 때를 대비해 에디터가 한 번 더 막는다.
+        applyRemoval(RegistryEditor.removeEnvironment(envID, from: projectID, in: registry, activeEnvIDs: activeEnvIDs))
+    }
+
+    private func applyRemoval(_ edit: RegistryEdit) {
+        switch edit {
+        case .blocked: NSSound.beep()
+        case .notFound: break
+        case .changed(let next, let removedEnvIDs):
+            removedEnvIDs.forEach { checks[$0] = nil }
+            registry = next
+            persist()
+            pushPopoverState()
         }
-        guard let i = registry.projects.firstIndex(where: { $0.id == projectID }) else { return }
-        registry.projects[i].environments.removeAll { $0.id == envID }
-        checks[envID] = nil
-        persist()
-        pushPopoverState()
     }
 
     // MARK: 프로젝트 폴더
@@ -620,7 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 환경 등록은 그대로 두고 경로만 바꾼 뒤 다시 검사한다.
     /// 실행 중에도 막지 않는다. 실행은 시작할 때 받은 경로로 계속 돈다.
     private func relocateProject(_ id: UUID) {
-        guard let project = registry.projects.first(where: { $0.id == id }) else { return }
+        guard let project = registry.project(id: id) else { return }
         runPanelOutsidePopover { [weak self] in
             guard let self = self else { return }
             let panel = NSOpenPanel()
@@ -643,27 +619,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 self.persist()
                 AppDelegate.log.notice("[프로젝트 폴더] 다시 지정: \(project.path, privacy: .public) → \(url.path, privacy: .public)")
                 self.refreshProjectFolders()
-                self.registry.projects.first { $0.id == id }?.environments.forEach(self.recheck)
+                self.registry.project(id: id)?.environments.forEach(self.recheck)
             }
             self.pushPopoverState()
-        }
-    }
-
-    /// 읽지 못한 원본이나 더 새로운 버전은 덮어쓰지 않는다. 실패하면 메모리 값을 두고 다음 기록 때 다시 시도한다.
-    private func saveHistory() {
-        guard historyWritable else { return }
-        do {
-            try historyStore.save(history)
-            historySaveError = nil
-        } catch {
-            historySaveError = "실행 이력을 저장하지 못했습니다: \(error.localizedDescription)"
         }
     }
 
     /// 화면 자동화가 없어 이력은 로그(category history)로 확인한다.
     private func logHistory(_ added: [RunRecord]) {
         for record in added {
-            let section = HistoryPresentation.section(history: history, projectID: record.projectID, envID: record.envID)
+            let section = HistoryPresentation.section(history: historyKeeper.history, projectID: record.projectID, envID: record.envID)
             AppDelegate.historyLog.notice("[이력] run=\(record.runID, privacy: .public) env=\(record.envID, privacy: .public) 결과=\(record.statusText, privacy: .public) 비교=\(section.scopeText ?? "-", privacy: .public) 새 실패=\(section.newFailureCount) 회복=\(section.recoveredCount)")
         }
     }
@@ -671,11 +636,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     /// 실패하면 경고 창 대신 팝오버 위쪽에 문장을 보인다. NSAlert가 뜨면 .transient 팝오버가 닫혀 하던 일이 끊긴다.
     /// 메모리의 등록 정보는 바뀐 채로 두어 다음 변경 때 다시 저장을 시도한다.
     private func persist() {
-        do {
-            try store.save(registry)
-            saveError = nil
-        } catch {
-            saveError = "등록 정보를 저장하지 못했습니다: \(error.localizedDescription)"
-        }
+        registrySave.attempt(failurePrefix: "등록 정보를 저장하지 못했습니다") { try store.save(registry) }
     }
 }
