@@ -55,9 +55,9 @@ def _xfail_reason(value: Any) -> str | None:
     """앞의 "reason: "을 한 번만 뗀다.
 
     pytest 8.3.5의 실행 중 pytest.xfail()은 "reason: 이유"를 주고, 8.4.2·9.2.0과 마커 xfail은 접두어가 없다.
-    떼지 않으면 같은 이유가 pytest 버전에 따라 다르게 보인다.
+    떼지 않으면 같은 이유가 pytest 버전에 따라 다르게 보인다. 설치 조건은 pytest>=8.4지만,
+    의존성 없이(--no-deps) 설치해 예전 8.3.x가 그대로 남은 환경이 있어 접두어 제거를 방어로 둔다.
     """
-    # 설치 조건은 pytest>=8.4지만 8.3.x가 실제로 쓰이는 환경이 있어 방어로 둔다.
     text = _clean_reason(value)
     if text is not None and text.startswith("reason: "):
         text = text[len("reason: "):]

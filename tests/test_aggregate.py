@@ -1,14 +1,11 @@
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-from _helpers import run_plugin_pytest
+from _helpers import ROOT, run_plugin_pytest
 from pytest_menu_helper.aggregate import aggregate, read_jsonl
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def base_event(**extra):

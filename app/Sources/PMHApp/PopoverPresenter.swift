@@ -8,7 +8,7 @@ final class PopoverPresenter: NSObject, NSPopoverDelegate {
     /// 바깥을 누르면 닫힌다(.transient).
     private let popover = NSPopover()
     private let model: PopoverViewModel
-    /// 아이콘을 눌러 닫을 때 바로 다시 열리는 것을 막는 데 쓴다(togglePopover 참고).
+    /// 아이콘을 눌러 닫을 때 바로 다시 열리는 것을 막는 데 쓴다(AppDelegate.togglePopover 참고).
     private var closedAt: Date?
     private var resignKeyObserver: NSObjectProtocol?
     private let dismissWatcher = PopoverDismissWatcher()

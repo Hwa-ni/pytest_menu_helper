@@ -89,6 +89,12 @@ struct ComparisonView: View {
                 }
                 if model.comparisonSameExpanded {
                     ForEach(comparison.sameRows.prefix(Self.maxRows)) { row in rowView(row) }
+                    if let more = ResultPresentation.moreText(hidden: comparison.sameRows.count - Self.maxRows) {
+                        GridRow {
+                            Text(more).font(.caption).foregroundStyle(.secondary)
+                                .gridCellColumns(comparison.columns.count + 1)
+                        }
+                    }
                 }
             }
         }

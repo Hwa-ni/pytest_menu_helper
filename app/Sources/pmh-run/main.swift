@@ -41,18 +41,16 @@ func takeAll(_ name: String) -> [String] {
 /// --data-dir가 있을 때만 기록한다. 화면과 같은 HistoryPresentation 값을 줄로 찍는다.
 func recordHistory(registry: Registry, snapshot: RunSnapshot, envIDs: [String], tagSuffix: (String) -> String) {
     guard dataDir != nil else { return }
-    let store = HistoryStore(fileURL: paths.historyFile)
-    let loaded = store.load()
-    if let warning = loaded.warning { print("[이력 경고] \(warning)") }
-    let recorded = loaded.history.recording(registry: registry, snapshot: snapshot)
-    if !recorded.added.isEmpty && loaded.writable {
-        do { try store.save(recorded.history) } catch { print("[이력 경고] 저장 실패: \(error.localizedDescription)") }
-    }
+    var keeper = HistoryKeeper(store: HistoryStore(fileURL: paths.historyFile))
+    if let warning = keeper.loadWarning { print("[이력 경고] \(warning)") }
+    let added = keeper.record(registry: registry, snapshot: snapshot)
+    if let failure = keeper.saveError { print("[이력 경고] \(failure)") }
+    let history = keeper.history
     for envID in envIDs {
         let s = tagSuffix(envID)
-        let section = HistoryPresentation.section(history: recorded.history, projectID: historyProjectID, envID: envID)
+        let section = HistoryPresentation.section(history: history, projectID: historyProjectID, envID: envID, saving: keeper.saving)
         if let empty = section.emptyText { print("[이력 기준\(s)] \(empty)"); continue }
-        print("[이력 기록\(s)] 새로 \(recorded.added.filter { $0.envID == envID }.count)건 · 전체 \(recorded.history.records(projectID: historyProjectID, envID: envID).count)건")
+        print("[이력 기록\(s)] 새로 \(added.filter { $0.envID == envID }.count)건 · 전체 \(history.records(projectID: historyProjectID, envID: envID).count)건")
         if let text = section.latestText { print("[이력 마지막\(s)] \(text)") }
         if let text = section.scopeText { print("[이력 기준\(s)] \(text)") }
         for name in section.newFailures { print("[이력 새 실패\(s)] \(name)") }

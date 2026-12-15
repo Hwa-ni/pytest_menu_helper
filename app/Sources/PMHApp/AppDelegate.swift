@@ -388,7 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checker.checkAsync(pythonPath: env.pythonPath) { [weak self] result in
             guard let self = self else { return }
             // 검사 도중 제거된 환경이면 결과를 버린다.
-            let alive = self.registry.projects.contains { $0.environments.contains { $0.id == env.id } }
+            let alive = self.registry.project(containing: env.id) != nil
             if alive { self.checks[env.id] = result }
             self.pushPopoverState()
         }

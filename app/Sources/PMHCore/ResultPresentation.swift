@@ -430,7 +430,8 @@ public enum ResultPresentation {
         }
         let listed: Set = ["failed", "error", "incomplete"]
         for test in summary.tests {
-            guard listed.contains(test.status), let label = countMeta[test.status]?.label else { continue }
+            guard listed.contains(test.status), let meta = countMeta[test.status] else { continue }
+            let label = meta.label
             let failures = test.failures
             var sections = failures.map { FailureSection(title: "\($0.phase) 단계", message: $0.failure.message, detail: $0.failure.detail) }
             var summaryLine = failures.first?.failure.message
@@ -450,7 +451,7 @@ public enum ResultPresentation {
             let title = testTitle(nodeid: test.nodeid, occurrence: test.occurrence)
             entries.append(FailureEntry(id: TestKey.make(nodeid: test.nodeid, occurrence: test.occurrence),
                                         title: title, statusLabel: label,
-                                        tone: test.status == "incomplete" ? .attention : .failed,
+                                        tone: meta.tone,
                                         locationText: location, summary: summaryLine, sections: sections,
                                         target: EditorTarget.choose(
                                             failure: first.map { SourceLocation(path: $0.path, line: $0.line) },

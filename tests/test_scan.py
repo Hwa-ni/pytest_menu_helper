@@ -9,14 +9,12 @@ import sys
 
 import pytest
 
-from _helpers import run_plugin_pytest
+from _helpers import MAP_DEMO, ROOT, run_plugin_pytest
 from pytest_menu_helper import scan as scan_module
 from pytest_menu_helper.scan import scan
 
 
-ROOT = Path(__file__).resolve().parents[1]
 SCAN_PY = ROOT / "src" / "pytest_menu_helper" / "scan.py"
-MAP_DEMO = ROOT / "examples" / "map_demo"
 
 
 def write(root, relative, text="", binary=None):

@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-from _helpers import FIXTURES, MAP_DEMO, normalized_scan
+from _helpers import FIXTURES, MAP_DEMO, normalized_scan, plugin_env
 from pytest_menu_helper import aggregate as aggregate_module
 from pytest_menu_helper.aggregate import aggregate
 from pytest_menu_helper.plugin import _environment
@@ -97,7 +97,7 @@ def test_map_demo_scan_matches_golden(tmp_path):
 
 def test_map_demo_golden_node_ids_match_pytest_collection():
     """스캔 노드 id(파일::이름)가 pytest의 nodeid에서 [매개변수]를 뗀 것과 같은지 실제 수집으로 확인한다."""
-    env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1")
+    env = plugin_env(MAP_DEMO, isolate_events=False)
     result = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
          "--rootdir", str(MAP_DEMO)], cwd=MAP_DEMO, env=env, capture_output=True, text=True, timeout=60)

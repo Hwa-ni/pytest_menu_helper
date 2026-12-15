@@ -529,3 +529,17 @@ private let utc = TimeZone(identifier: "UTC")!
         guard case .stopAll? = state.projectRunAction else { Issue.record("팝오버 값"); return }
     }
 }
+
+@Suite struct ComparisonCellMappingTests {
+    @Test func statusRoundTripAndLabels() {
+        for status in ["passed", "failed", "error", "skipped", "xfailed", "xpassed", "incomplete"] {
+            let cell = ComparisonCell(status: status)
+            #expect(cell.label == ResultPresentation.countMeta[status]?.label)
+            #expect(cell.tone == ResultPresentation.countMeta[status]?.tone)
+        }
+        // not_run은 init에서 other로 남고, 칸 .notRun은 건수 표의 라벨을 쓴다.
+        #expect(ComparisonCell(status: "not_run") == .other("not_run"))
+        #expect(ComparisonCell.notRun.label == ResultPresentation.countMeta["not_run"]?.label)
+        #expect(ComparisonCell.absent.label == "없음" && ComparisonCell.collectionError.label == "수집 오류")
+    }
+}

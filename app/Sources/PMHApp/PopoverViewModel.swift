@@ -257,7 +257,7 @@ final class PopoverViewModel: ObservableObject {
         selection.pin(to: next)
         if next != state { state = next }
         // 폼의 프로젝트가 등록에서 사라졌으면 폼을 닫는다. 남기면 [추가]가 없는 프로젝트를 가리킨다.
-        if let f = form, !registry.projects.contains(where: { $0.id == f.projectID }) { form = nil }
+        if let f = form, registry.project(id: f.projectID) == nil { form = nil }
         // 확인 상자는 실행 상태가 바뀔 때마다 다시 만든다. 대상이 사라졌으면 닫는다.
         let nextRemoval = removalTarget.flatMap {
             ManagementPresentation.confirmation(for: $0, registry: registry, activeEnvIDs: snapshot.runningEnvIDs)

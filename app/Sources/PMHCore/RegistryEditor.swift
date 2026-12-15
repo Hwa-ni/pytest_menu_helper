@@ -27,11 +27,13 @@ public enum RegistryEditor {
     /// 프로젝트가 없거나 그 프로젝트에 같은 Python 경로가 이미 있으면 nil.
     /// 폼에서도 확인하지만 그사이 등록이 바뀌었을 수 있어 여기서 한 번 더 본다.
     public static func addEnvironment(pythonPath: String, name: String, to projectID: UUID, in registry: Registry,
-                                      id: String = UUID().uuidString.lowercased())
+                                      id: String? = nil)
         -> (registry: Registry, environment: PMHEnvironment)? {
         guard let index = registry.projects.firstIndex(where: { $0.id == projectID }),
               !registry.projects[index].environments.contains(where: { $0.pythonPath == pythonPath }) else { return nil }
-        let env = PMHEnvironment(id: id, name: name, pythonPath: pythonPath)
+        // id가 없으면 PMHEnvironment의 기본 id 규칙을 쓴다.
+        let env = id.map { PMHEnvironment(id: $0, name: name, pythonPath: pythonPath) }
+            ?? PMHEnvironment(name: name, pythonPath: pythonPath)
         var next = registry
         next.projects[index].environments.append(env)
         return (next, env)

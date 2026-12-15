@@ -25,7 +25,7 @@ struct EnvRowView: View {
                     } else if let progress = row.progress {
                         ProgressView(value: progress).progressViewStyle(.linear).controlSize(.small).tint(color)
                     }
-                    Text(row.statusText).font(.caption).foregroundStyle(toneColor(row.tone))
+                    Text(row.statusText).font(.caption).foregroundStyle(color)
                         .lineLimit(1).truncationMode(.tail)
                         .help(row.actionHelp ?? row.statusText) // 긴 이유는 잘리므로 마우스를 올리면 전체를 보여 준다
                 }

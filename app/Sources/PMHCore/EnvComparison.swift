@@ -18,34 +18,25 @@ public enum ComparisonCell: Equatable {
     /// 집계기가 새로 만든 모르는 status. 그대로 보여 주고 통과로 세지 않는다.
     case other(String)
 
+    /// status 문자열과 칸의 대응표. init(status:)와 countEntry가 함께 쓴다.
+    /// not_run은 건수 표의 키일 뿐 집계기가 테스트 status로 내지 않으므로 init(status:)에서는 제외한다(.other로 남는다).
+    private static let keyed: [(key: String, cell: ComparisonCell)] = [
+        ("passed", .passed), ("failed", .failed), ("error", .error), ("skipped", .skipped),
+        ("xfailed", .xfailed), ("xpassed", .xpassed), ("incomplete", .incomplete), ("not_run", .notRun),
+    ]
+
     /// 모르는 값은 other로 남긴다(통과로 오인하지 않게).
     public init(status: String) {
-        switch status {
-        case "passed": self = .passed
-        case "failed": self = .failed
-        case "error": self = .error
-        case "skipped": self = .skipped
-        case "xfailed": self = .xfailed
-        case "xpassed": self = .xpassed
-        case "incomplete": self = .incomplete
-        default: self = .other(status)
+        if status != "not_run", let hit = Self.keyed.first(where: { $0.key == status }) {
+            self = hit.cell
+        } else {
+            self = .other(status)
         }
     }
 
     /// 건수 표(ResultPresentation.countOrder)에 있는 칸은 표의 라벨과 색을 쓴다. 팝오버 건수 칸과 같은 말이 된다.
     private var countEntry: (label: String, tone: StatusTone)? {
-        let key: String
-        switch self {
-        case .passed: key = "passed"
-        case .failed: key = "failed"
-        case .error: key = "error"
-        case .skipped: key = "skipped"
-        case .xfailed: key = "xfailed"
-        case .xpassed: key = "xpassed"
-        case .incomplete: key = "incomplete"
-        case .notRun: key = "not_run"
-        case .absent, .collectionError, .other: return nil
-        }
+        guard let key = Self.keyed.first(where: { $0.cell == self })?.key else { return nil }
         return ResultPresentation.countMeta[key]
     }
 

@@ -44,7 +44,7 @@ private func loaded(writable: Bool, warning: String? = nil) -> HistoryLoadOutcom
         #expect(keeper.history.runs.map(\.runID) == ["r1"])
         #expect(keeper.loadWarning == "읽지 못함")
         #expect(keeper.saveError == nil)
-        #expect(!keeper.writable && !keeper.saving)
+        #expect(!keeper.saveStatus.writable && !keeper.saving)
     }
 
     @Test func failureKeepsErrorUntilNextSuccess() {
@@ -67,7 +67,7 @@ private func loaded(writable: Bool, warning: String? = nil) -> HistoryLoadOutcom
     @Test func storeInitLoadsAndSavesToFile() throws {
         let file = tempDir().appendingPathComponent("history.json")
         var keeper = HistoryKeeper(store: HistoryStore(fileURL: file))
-        #expect(keeper.writable && keeper.loadWarning == nil)
+        #expect(keeper.saveStatus.writable && keeper.loadWarning == nil)
         keeper.record(registry: registry(), snapshot: finished("r1", at: 1))
         #expect(HistoryStore(fileURL: file).load().history.runs.map(\.runID) == ["r1"])
     }
@@ -75,7 +75,7 @@ private func loaded(writable: Bool, warning: String? = nil) -> HistoryLoadOutcom
     @Test func saveStatusSkipsWhenNotWritable() {
         var status = SaveStatus(writable: false)
         var called = false
-        #expect(!status.attempt(failurePrefix: "x") { called = true })
+        status.attempt(failurePrefix: "x") { called = true }
         #expect(!called && status.error == nil)
     }
 }
