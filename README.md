@@ -53,7 +53,7 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 3. 결과를 볼 프로젝트의 가상환경에 플러그인을 설치합니다. 환경을 등록하면 앱이 같은 명령을 [명령 복사]로 보여 줍니다.
 
 ```sh
-uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.0
+uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.5
 ```
 
 플러그인을 설치하면 그 환경의 모든 pytest 실행이 `~/Library/Application Support/pytest-menu-helper/events/`에 기록됩니다. `PYTEST_MENU_DISABLE=1`을 주면 기록하지 않습니다.
