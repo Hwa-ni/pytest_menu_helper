@@ -7,6 +7,8 @@ public enum Interpreter {
     public static let minPluginVersion = [0, 2, 0]
     /// 다른 터미널 실행을 알아보는 필드를 남기는 첫 버전. 이보다 낮아도 앱 실행은 되므로 안내만 한다.
     public static let terminalPluginVersion = [0, 3, 0]
+    /// pyproject.toml만 있는 폴더를 -e로 설치할 수 있는 첫 pip.
+    static let minPipForEditable = [21, 3]
 
     public static func pathFailure(_ code: IssueCode, path: String) -> EnvCheck {
         let message: String
@@ -36,19 +38,26 @@ public enum Interpreter {
     public static func interpret(report: CheckReport, pythonPath: String, repoPath: String?) -> EnvCheck {
         var issues: [Issue] = []
         let q = shellQuote(pythonPath)
-        let installPlugin = "uv pip install --python \(q) \(pluginInstallTarget(repoPath))"
+        // uv로 만든 환경에는 pip이 없을 수 있어 pip이 확인된 환경에만 pip 명령을 낸다.
+        let install = report.pipVersion == nil ? "uv pip install --python \(q)" : "\(q) -m pip install"
+        let target = pluginInstallTarget(repoPath)
+        // macOS 기본 Python 3.9의 venv에 든 pip 21.2는 setup.py 없는 저장소를 -e로 설치하지 못한다.
+        let pipTooOld = report.pipVersion.map { !isAtLeast(versionNumbers($0), minPipForEditable) } ?? false
+        let installPlugin = (pipTooOld && target.hasPrefix("-e ") ? "\(install) --upgrade pip && " : "")
+            + "\(install) \(target)"
 
         if !isAtLeast(report.pythonVersion, Interpreter.minPython) {
             issues.append(Issue(
                 code: .pythonTooOld, severity: .error,
                 message: "Python \(report.pythonVersionText)은 지원하지 않습니다. \(versionText(minPython)) 이상이 필요합니다.",
-                fixCommand: "uv venv ~/.venvs/<이름> --python 3.12"))
+                fixCommand: report.conda == true
+                    ? "conda create -n <이름> python=3.12 pip" : "uv venv ~/.venvs/<이름> --python 3.12"))
         }
         if report.pytestVersion == nil {
             issues.append(Issue(
                 code: .pytestMissing, severity: .error,
                 message: "pytest가 설치되어 있지 않습니다.",
-                fixCommand: "uv pip install --python \(q) \"pytest>=8.4\""))
+                fixCommand: "\(install) \"pytest>=8.4\""))
         }
         if !report.pluginInstalled {
             issues.append(Issue(
@@ -75,7 +84,7 @@ public enum Interpreter {
             issues.append(Issue(
                 code: .fastapiMissing, severity: .actionNeeded,
                 message: "FastAPI가 설치되어 있지 않습니다(경고).",
-                fixCommand: "uv pip install --python \(q) fastapi"))
+                fixCommand: "\(install) fastapi"))
         }
         let status = issues.map(\.severity).max() ?? .ready
         return EnvCheck(status: status, report: report, issues: issues)

@@ -117,4 +117,73 @@ import Testing
         let found = PythonCandidates.find(projectPath: project.path, homeDirectory: home.path)
         #expect(found.map(\.label) == ["프로젝트 .venv", "~/.venvs/a", "~/.venvs/b"])
     }
+
+    private func makePython(_ base: URL, _ environment: String) throws {
+        let f = base.appendingPathComponent("\(environment)/bin/python")
+        try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\n".write(to: f, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
+    }
+
+    private func writeCondaList(_ home: URL, _ lines: [String]) throws {
+        let dir = home.appendingPathComponent(".conda")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try lines.joined(separator: "\n").write(to: dir.appendingPathComponent("environments.txt"),
+                                               atomically: true, encoding: .utf8)
+    }
+
+    @Test func candidatesFindEveryToolInOrder() throws {
+        let home = tempDir(), project = tempDir()
+        for name in ["env", "venv", ".venv"] { try makePython(project, name) }
+        for environment in [".pyenv/versions/3.12.1", ".virtualenvs/w", ".local/share/virtualenvs/p-abc",
+                            "Library/Caches/pypoetry/virtualenvs/q-py3.12", "conda base/envs/data", "miniconda3",
+                            ".venvs/a"] {
+            try makePython(home, environment)
+        }
+        try writeCondaList(home, [home.path + "/conda base/envs/data", "", home.path + "/miniconda3"])
+        let found = PythonCandidates.find(projectPath: project.path, homeDirectory: home.path)
+        #expect(found.map(\.label) == [
+            "프로젝트 .venv", "프로젝트 venv", "프로젝트 env", "~/.venvs/a", "conda: data", "conda: miniconda3",
+            "poetry: q-py3.12", "pipenv: p-abc", "~/.virtualenvs/w", "pyenv: 3.12.1"])
+        #expect(found[4].path == home.path + "/conda base/envs/data/bin/python")
+    }
+
+    @Test func candidatesSkipRemovedCondaEnvironmentsAndPyenvShims() throws {
+        let home = tempDir()
+        try makePython(home, "conda/envs/live")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("conda/envs/nopython"),
+                                                withIntermediateDirectories: true)
+        try makePython(home, ".pyenv/shims")
+        let shim = home.appendingPathComponent(".pyenv/shims/python")
+        try FileManager.default.copyItem(at: home.appendingPathComponent(".pyenv/shims/bin/python"), to: shim)
+        try writeCondaList(home, ["", home.path + "/conda/envs/gone", home.path + "/conda/envs/nopython",
+                                  home.path + "/conda/envs/live"])
+        let found = PythonCandidates.find(projectPath: tempDir().path, homeDirectory: home.path)
+        #expect(found.map(\.label) == ["conda: live"])
+    }
+
+    @Test func candidatesKeepVenvsSharingOnePython() throws {
+        let home = tempDir()
+        try makePython(home, "base")
+        for name in ["one", "two"] {
+            let bin = home.appendingPathComponent(".venvs/\(name)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: bin.appendingPathComponent("python").path,
+                                                       withDestinationPath: home.path + "/base/bin/python")
+        }
+        let found = PythonCandidates.find(projectPath: tempDir().path, homeDirectory: home.path)
+        #expect(found.map(\.label) == ["~/.venvs/one", "~/.venvs/two"])
+    }
+
+    @Test func candidatesDropSymlinkedDuplicateEnvironment() throws {
+        let home = tempDir()
+        try makePython(home, ".venvs/real")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".virtualenvs"),
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: home.path + "/.virtualenvs/alias",
+                                                   withDestinationPath: home.path + "/.venvs/real")
+        try writeCondaList(home, [home.path + "/.venvs/real"])
+        let found = PythonCandidates.find(projectPath: tempDir().path, homeDirectory: home.path)
+        #expect(found.map(\.label) == ["~/.venvs/real"])
+    }
 }

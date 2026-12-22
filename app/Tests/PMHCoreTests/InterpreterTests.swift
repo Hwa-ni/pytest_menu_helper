@@ -50,6 +50,59 @@ private func codes(_ c: EnvCheck) -> [IssueCode] { c.issues.map(\.code) }
         #expect(Interpreter.pluginInstallTarget("/a b") == "-e '/a b'")
     }
 
+    private func commands(pip: String?, conda: Bool? = nil, python: [Int] = [3, 13, 1],
+                          repo: String = "/my repo") -> [String?] {
+        let r = CheckReport(pythonVersion: python, pytestVersion: nil, fastapiVersion: nil,
+                            pluginInstalled: false, pipVersion: pip, conda: conda)
+        return Interpreter.interpret(report: r, pythonPath: "/my venv/bin/python", repoPath: repo).issues.map(\.fixCommand)
+    }
+
+    @Test func installCommandsUsePipWhenPresent() {
+        let pip = "'/my venv/bin/python' -m pip install"
+        #expect(commands(pip: "25.0") == ["\(pip) \"pytest>=8.4\"", "\(pip) -e '/my repo'", "\(pip) fastapi"])
+        let url = "git+https://github.com/owner/repo@v1.0.0"
+        #expect(commands(pip: "25.0", repo: url)[1] == "\(pip) \(url)")
+    }
+
+    @Test func oldPipIsUpgradedBeforeEditableInstall() {
+        let pip = "'/my venv/bin/python' -m pip install"
+        let upgraded = "\(pip) --upgrade pip && \(pip) -e '/my repo'"
+        #expect(commands(pip: "21.2.4")[1] == upgraded)
+        #expect(commands(pip: "9.0.3")[1] == upgraded)
+        #expect(commands(pip: "21.3")[1] == "\(pip) -e '/my repo'")
+        // git 주소는 -e가 아니라 옛 pip도 설치할 수 있다.
+        let url = "git+https://github.com/owner/repo@v1.0.0"
+        #expect(commands(pip: "21.2.4", repo: url)[1] == "\(pip) \(url)")
+    }
+
+    /// 스크립트에서 키가 빠지면 오류 없이 모든 환경에 uv를 안내하게 된다.
+    @Test func checkScriptReportsPipAndConda() {
+        #expect(EnvironmentChecker.script.contains("\"pip_version\": ver(\"pip\")"))
+        #expect(EnvironmentChecker.script.contains("\"conda\": "))
+    }
+
+    @Test func installCommandsUseUvWithoutPip() {
+        let uv = "uv pip install --python '/my venv/bin/python'"
+        #expect(commands(pip: nil, conda: true) == ["\(uv) \"pytest>=8.4\"", "\(uv) -e '/my repo'", "\(uv) fastapi"])
+    }
+
+    @Test func oldCondaPythonGuidesCondaCreate() {
+        #expect(commands(pip: "25.0", conda: true, python: [3, 8, 1])[0] == "conda create -n <이름> python=3.12 pip")
+        #expect(commands(pip: "25.0", conda: false, python: [3, 8, 1])[0] == "uv venv ~/.venvs/<이름> --python 3.12")
+        #expect(commands(pip: nil, python: [3, 8, 1])[0] == "uv venv ~/.venvs/<이름> --python 3.12")
+    }
+
+    @Test func pipAndCondaKeysAreDecodedAndOptional() throws {
+        let base = "\"python_version\":[3,12,1],\"plugin_installed\":false"
+        func decode(_ json: String) throws -> CheckReport {
+            try JSONDecoder().decode(CheckReport.self, from: Data(json.utf8))
+        }
+        let new = try decode("{\(base),\"pip_version\":\"25.0\",\"conda\":true}")
+        #expect(new.pipVersion == "25.0" && new.conda == true)
+        let old = try decode("{\(base)}")
+        #expect(old.pipVersion == nil && old.conda == nil)
+    }
+
     @Test func missingFastapiIsWarningOnly() {
         let c = Interpreter.interpret(report: report(fastapi: nil), pythonPath: "/p", repoPath: nil)
         #expect(c.status == .actionNeeded)

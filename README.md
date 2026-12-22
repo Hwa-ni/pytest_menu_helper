@@ -41,7 +41,7 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 
 - Apple Silicon Mac, macOS 13 이상
 - 테스트 대상 환경: Python 3.9 이상, pytest 8.4 이상
-- 플러그인 설치: [uv](https://docs.astral.sh/uv/)와 git
+- 플러그인 설치: pip 또는 [uv](https://docs.astral.sh/uv/), 그리고 git
 - 직접 빌드할 때만: Swift 도구 모음(Command Line Tools로 충분합니다)
 
 ## 설치와 실행
@@ -53,8 +53,13 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 3. 결과를 볼 프로젝트의 가상환경에 플러그인을 설치합니다. 환경을 등록하면 앱이 같은 명령을 [명령 복사]로 보여 줍니다.
 
 ```sh
+# pip이 있는 환경(venv, conda, poetry, pipenv, virtualenvwrapper, pyenv)
+<환경>/bin/python -m pip install git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.5
+# pip이 없는 환경(uv venv 등)
 uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.5
 ```
+
+pip도 uv도 없으면 `<환경>/bin/python -m ensurepip --upgrade`로 pip을 넣을 수 있습니다.
 
 플러그인을 설치하면 그 환경의 모든 pytest 실행이 `~/Library/Application Support/pytest-menu-helper/events/`에 기록됩니다. `PYTEST_MENU_DISABLE=1`을 주면 기록하지 않습니다.
 
@@ -77,6 +82,7 @@ open ~/.pmh-build/PytestMenuHelper.app
 
 1. 메뉴 막대의 여우 아이콘을 눌러 팝오버를 엽니다. 알림 권한 창이 뜨면 [허용]을 누릅니다.
 2. [+ 프로젝트]로 폴더를 고르고, 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 골라 [추가]를 누릅니다.
+   - 후보는 프로젝트의 `.venv`·`venv`·`env`, `~/.venvs`, conda, poetry, pipenv, virtualenvwrapper(`~/.virtualenvs`), pyenv(`~/.pyenv/versions`)에서 찾습니다. 도구의 기본 위치만 보며(conda는 `~/.conda/environments.txt`), 위치를 바꿨거나 목록에 없으면 "다른 파일 선택..."으로 고릅니다.
 3. 환경 행이 "실행 전"이고 ▶가 켜져 있으면 준비 끝입니다. "조치 필요"면 [명령 복사]로 설치 명령을 복사해 터미널에서 실행한 뒤 "⋯ > 이 환경 다시 검사"를 누릅니다.
 
 환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다. 시연용 샘플은 `examples/`(`slow_demo`, `fastapi_demo`, `multi_env_demo`, `history_demo`, `status_demo`, `map_demo`)에 있습니다.
@@ -114,7 +120,7 @@ mkdir -p .menu-events
 
 - ad-hoc 서명이라 공증은 받지 않았습니다.
 - 설치 조건이 `pytest>=8.4`라서 8.3.x 이하로 고정한 프로젝트에는 설치되지 않습니다.
-- 앱에서 띄운 pytest는 `.zshrc` 등의 환경변수와 PATH를 받지 않고 가상환경도 활성화하지 않습니다. 환경변수나 외부 명령에 기대는 테스트는 앱에서만 실패할 수 있습니다.
+- 앱에서 띄운 pytest는 `.zshrc` 등의 환경변수와 PATH를 받지 않습니다. 고른 Python이 있는 폴더만 PATH 앞에 넣고 가상환경은 활성화하지 않아 `VIRTUAL_ENV`, `CONDA_PREFIX`, conda의 `activate.d`는 적용되지 않습니다. 환경변수나 그 폴더 밖의 외부 명령에 기대는 테스트는 앱에서만 실패할 수 있습니다.
 - 플러그인을 설치한 환경만 결과를 볼 수 있습니다.
 - 앱 실행은 한 환경에 1개, 앱 전체 10개까지 동시에 돕니다(넘치면 [모두 실행]은 차례를 기다리고 낱개 ▶는 꺼집니다. 터미널 실행은 따로 셉니다). 동시에 돌리면 프로젝트의 `.pytest_cache`를 같이 써서 `--lf` 목록은 마지막에 끝난 환경 것이 남습니다.
 - 실패 메시지 같은 상세 결과는 메모리에만 있어 앱을 다시 켜면 사라집니다. 끝난 실행의 요약은 실행 이력으로 남습니다. 앱을 켜기 전에 끝난 터미널 실행은 보이지 않고 이력에도 남지 않습니다.

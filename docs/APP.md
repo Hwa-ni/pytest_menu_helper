@@ -63,7 +63,7 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 | 종료 | 아이콘 오른쪽 클릭 메뉴만(팝오버에는 없음) |
 | 등록 파일 읽기 경고, 저장 실패 | 팝오버 맨 위 주황 문장 |
 
-- **환경 추가 폼:** 후보 Python 목록(`<프로젝트>/.venv/bin/python`, `~/.venvs/*/bin/python`, 이미 등록한 경로는 뺌, 첫 후보가 기본), 이름 칸, "다른 파일 선택..."(숨김 파일 보이기, 기본 폴더 `~/.venvs`), [취소][추가]. 이름은 고른 Python에서 자동으로 정한다(`<이름>/bin/python`이면 `<이름>`). 사용자가 고친 이름은 Python을 바꿔도 유지한다. 이름을 비우고 추가하면 자동 이름을 쓴다. 이미 등록한 경로나 Python 없이 누른 [추가]는 폼 아래에 이유를 보인다. 추가하면 폼이 닫히고 새 환경이 선택되며 검사가 시작된다. 이름 칸에서 Return을 눌러도 추가된다.
+- **환경 추가 폼:** 후보 Python 목록(아래 "환경 검사"의 Python 후보, 이미 등록한 경로는 뺌, 첫 후보가 기본), 이름 칸, "다른 파일 선택..."(숨김 파일 보이기, 기본 폴더 `~/.venvs`), [취소][추가]. 이름은 고른 Python에서 자동으로 정한다(`<이름>/bin/python`이면 `<이름>`). 사용자가 고친 이름은 Python을 바꿔도 유지한다. 이름을 비우고 추가하면 자동 이름을 쓴다. 이미 등록한 경로나 Python 없이 누른 [추가]는 폼 아래에 이유를 보인다. 추가하면 폼이 닫히고 새 환경이 선택되며 검사가 시작된다. 이름 칸에서 Return을 눌러도 추가된다.
 - **프로젝트 추가 뒤:** 폴더를 고르면 그 프로젝트로 바뀌고 환경 추가 폼이 바로 열린다. 이미 등록한 폴더면 새로 등록하지 않고 그 프로젝트의 폼만 연다.
 - **제거 확인:** "⋯ > 프로젝트 제거..." 또는 "환경 제거..."를 고르면 팝오버 안(프로젝트는 머리 아래, 환경은 그 행 바로 아래)에 "정말 제거할까요? 등록 정보만 지우고 폴더·환경은 그대로 둡니다. [취소][제거]"가 뜬다. 확인 창(NSAlert)을 쓰지 않는다.
 - **실행 중 제거 막기:** 실행 중인 환경의 "환경 제거"와 그 환경이 속한 프로젝트의 "프로젝트 제거"는 꺼지고, 같은 "⋯" 메뉴 안에 "실행 중에는 제거할 수 없습니다. 먼저 중지하세요."가 보인다. 확인 상자가 떠 있는 동안 실행이 시작되면 [제거]가 꺼지고 같은 이유가 보인다. 동작 함수(`removeProject`·`removeEnvironment`)도 컨트롤러의 현재 상태로 한 번 더 막는다(화면 갱신 전에 눌린 경우).
@@ -83,9 +83,9 @@ app/test.sh                       # Swift 테스트 (아래 도구 문제 우회
 ## 환경 검사
 
 선택한 Python으로 작은 스크립트를 1번 실행한다: `python -I -c <스크립트>`, 작업 폴더 `/`, 10초 제한, 백그라운드 큐에서 실행(메인 스레드를 막지 않음).
-스크립트는 `importlib.metadata`로 설치 정보만 읽는다: Python 버전, pytest·FastAPI 버전, `pytest11` entry point `pytest_menu_helper.plugin` 설치 여부, 플러그인(`pytest-menu-helper`) 버전.
-플러그인 버전이 0.2.0 미만이거나 읽을 수 없으면 "플러그인 업데이트가 필요합니다"(조치 필요)로 구분하고 실행 버튼을 끈다. 조치 명령은 설치 때와 같은 `uv pip install --python <경로> -e <저장소>`다(GitHub Actions가 빌드한 앱은 `-e` 없이 `git+https://...@<태그 또는 커밋>`을 보인다. README "설치" 참고). 편집 가능(`-e`) 설치는 설치 시점의 버전이 메타데이터에 남으므로 저장소를 업데이트한 뒤 이 명령을 다시 실행해야 새 버전으로 보인다.
-pytest를 실행하지 않고 프로젝트 코드를 import하지 않는다. 프로젝트 폴더는 `.venv/bin/python` 존재 확인(후보 제안)에만 쓴다. 테스트로 확인한다(`NoTestExecutionTests`).
+스크립트는 `importlib.metadata`로 설치 정보만 읽는다: Python 버전, pytest·FastAPI·pip 버전, conda 환경 여부(`sys.prefix` 아래 `conda-meta` 폴더), `pytest11` entry point `pytest_menu_helper.plugin` 설치 여부, 플러그인(`pytest-menu-helper`) 버전.
+플러그인 버전이 0.2.0 미만이거나 읽을 수 없으면 "플러그인 업데이트가 필요합니다"(조치 필요)로 구분하고 실행 버튼을 끈다. 조치 명령은 설치 때와 같다. pip이 있으면 `<경로> -m pip install -e <저장소>`, 없거나 모르면 `uv pip install --python <경로> -e <저장소>`다. pip이 21.3보다 낮으면 `-e` 설치가 실패하므로 pip 업그레이드를 앞에 붙인다(GitHub Actions가 빌드한 앱은 `-e` 없이 `git+https://...@<태그 또는 커밋>`을 보인다. README "설치" 참고). 편집 가능(`-e`) 설치는 설치 시점의 버전이 메타데이터에 남으므로 저장소를 업데이트한 뒤 이 명령을 다시 실행해야 새 버전으로 보인다.
+pytest를 실행하지 않고 프로젝트 코드를 import하지 않는다. 프로젝트 폴더는 `.venv`·`venv`·`env`의 `bin/python` 존재 확인(후보 제안)에만 쓴다. 테스트로 확인한다(`NoTestExecutionTests`).
 
 | 상태 | 조건 |
 |---|---|
@@ -94,7 +94,19 @@ pytest를 실행하지 않고 프로젝트 코드를 import하지 않는다. 프
 | 준비됨 | 위 문제 없음 |
 
 앱은 환경을 변경하지 않는다. 조치 명령은 보여 주고 클립보드 복사만 한다.
-Python 후보: `<프로젝트>/.venv/bin/python`, `~/.venvs/*/bin/python`, 그 밖에는 파일 선택 창("다른 파일 선택...").
+Python 3.8의 조치 명령은 conda 환경이면 `conda create -n <이름> python=3.12 pip`, 아니면 `uv venv ~/.venvs/<이름> --python 3.12`다. 3.7 이하는 검사 스크립트가 쓰는 `importlib.metadata`가 없어 "Python 실행에 실패했습니다"로 보이고 조치 명령이 없다.
+
+Python 후보는 아래 순서로 찾고, 그 밖에는 파일 선택 창("다른 파일 선택...")으로 고른다. 모두 `bin/python`이 실행 가능한 것만 넣는다.
+
+1. 프로젝트의 `.venv`, `venv`, `env`
+2. `~/.venvs/*`
+3. conda: `~/.conda/environments.txt`의 줄(지운 환경은 버린다)
+4. poetry: `~/Library/Caches/pypoetry/virtualenvs/*`
+5. pipenv: `~/.local/share/virtualenvs/*`
+6. virtualenvwrapper: `~/.virtualenvs/*`
+7. pyenv: `~/.pyenv/versions/*`(`shims`는 넣지 않는다)
+
+환경 폴더의 실제 경로가 같으면 먼저 나온 것만 남긴다. 파일 확인과 목록 읽기만 하고 도구를 실행하지 않으며, 환경변수(`PYENV_ROOT` 등)는 보지 않는다.
 
 ## 4단계: pytest 실행과 결과 연결
 
@@ -107,8 +119,8 @@ Python 후보: `<프로젝트>/.venv/bin/python`, `~/.venvs/*/bin/python`, 그 �
 ### 실행 방식
 
 - 앱이 UUID(소문자)를 만들어 `PMH_RUN_ID`로 넘기고, 선택한 환경의 `<python> -m pytest`를 프로젝트 폴더를 작업 폴더로 실행한다. 앱이 실행하는 것은 등록한 환경의 pytest와 그 환경의 집계 호출뿐이다.
-- 자식 환경변수: 앱 프로세스의 환경을 그대로 쓰되 `PYTEST_DISABLE_PLUGIN_AUTOLOAD`, `PYTEST_MENU_DISABLE`은 제거하고 `PMH_ENV_ID`(환경 id), `PMH_RUN_ID`, `PYTEST_MENU_EVENTS_DIR`(앱이 읽는 이벤트 폴더)를 넣는다. 플러그인은 `PMH_ENV_ID`·`PMH_RUN_ID`를 읽은 뒤 지워서 테스트 안에서 다시 실행한 pytest가 물려받지 않게 한다.
-- **주의: 앱 프로세스의 환경은 터미널 환경과 다르다.** `open`으로 띄운 앱은 셸 설정(`.zshrc`의 변수, PATH)을 받지 않고 가상환경도 활성화되지 않는다. 환경변수나 PATH의 외부 명령에 의존하는 테스트는 앱에서만 실패할 수 있다.
+- 자식 환경변수: 앱 프로세스의 환경을 그대로 쓰되 `PYTEST_DISABLE_PLUGIN_AUTOLOAD`, `PYTEST_MENU_DISABLE`은 제거하고 `PMH_ENV_ID`(환경 id), `PMH_RUN_ID`, `PYTEST_MENU_EVENTS_DIR`(앱이 읽는 이벤트 폴더)를 넣는다. 고른 Python이 있는 폴더를 PATH 맨 앞에 넣는다(심볼릭 링크는 풀지 않고, PATH가 없거나 비면 `/usr/bin:/bin:/usr/sbin:/sbin`을 뒤에 둔다). 플러그인은 `PMH_ENV_ID`·`PMH_RUN_ID`를 읽은 뒤 지워서 테스트 안에서 다시 실행한 pytest가 물려받지 않게 한다.
+- **주의: 앱 프로세스의 환경은 터미널 환경과 다르다.** `open`으로 띄운 앱은 셸 설정(`.zshrc`의 변수, PATH)을 받지 않고 가상환경도 활성화되지 않는다(`VIRTUAL_ENV`, `CONDA_PREFIX`, `activate.d`는 다루지 않는다). 환경변수나 Python 폴더 밖의 외부 명령에 의존하는 테스트는 앱에서만 실패할 수 있다.
 - pytest 출력(표준 출력·오류)은 파이프가 아니라 `~/Library/Application Support/pytest-menu-helper/logs/<run_id>.log`(0600) 파일로 보낸다. 읽는 쪽이 없어도 자식이 멈추지 않는다.
 - 이벤트는 `events/<run_id>.jsonl`을 0.25초마다 읽는다(상세는 `docs/EVENTS.md`). 6단계의 다른 터미널 감지도 FSEvents 대신 주기 읽기를 쓴다(이유는 `docs/EVENTS.md` "다른 터미널의 실행").
 - 스레드: Process 실행, 파일 읽기, 집계 호출은 `RunController`의 백그라운드 큐에서 하고 메뉴 갱신만 메인 스레드에서 한다. 진행 숫자만 바뀔 때는 열려 있는 메뉴의 줄만 고쳐 쓴다.
