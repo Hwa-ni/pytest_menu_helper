@@ -54,9 +54,9 @@ FastAPI 프로젝트의 pytest 실행 상황과 결과를 macOS 메뉴 막대와
 
 ```sh
 # pip이 있는 환경(venv, conda, poetry, pipenv, virtualenvwrapper, pyenv)
-<환경>/bin/python -m pip install git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.5
+<환경>/bin/python -m pip install git+https://github.com/Hwa-ni/pytest_menu_helper@v0.4.0
 # pip이 없는 환경(uv venv 등)
-uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.3.5
+uv pip install --python <환경>/bin/python git+https://github.com/Hwa-ni/pytest_menu_helper@v0.4.0
 ```
 
 pip도 uv도 없으면 `<환경>/bin/python -m ensurepip --upgrade`로 pip을 넣을 수 있습니다.
