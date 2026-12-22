@@ -79,7 +79,7 @@ open ~/.pmh-build/PytestMenuHelper.app
 2. [+ 프로젝트]로 폴더를 고르고, 열리는 "환경 추가" 폼에서 그 프로젝트를 실행할 Python(예: `~/.venvs/<이름>/bin/python`)을 골라 [추가]를 누릅니다.
 3. 환경 행이 "실행 전"이고 ▶가 켜져 있으면 준비 끝입니다. "조치 필요"면 [명령 복사]로 설치 명령을 복사해 터미널에서 실행한 뒤 "⋯ > 이 환경 다시 검사"를 누릅니다.
 
-환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다. 시연용 샘플은 `examples/`(`slow_demo`, `fastapi_demo`, `multi_env_demo`, `history_demo`, `map_demo`)에 있습니다.
+환경 비교를 보려면 같은 프로젝트에 Python 버전이 다른 환경을 둘 이상 추가합니다. 시연용 샘플은 `examples/`(`slow_demo`, `fastapi_demo`, `multi_env_demo`, `history_demo`, `status_demo`, `map_demo`)에 있습니다.
 
 ### 4. 테스트 실행(개발)
 
@@ -144,4 +144,4 @@ mkdir -p .menu-events
 | [알림용 앱 번들](docs/NOTIFICATION_BUNDLE.md) | 알림이 표시되는 빌드·실행 조건 |
 | [구현 가능성 검토](docs/FEASIBILITY.md) | 실험 근거와 미검증 범위 |
 | 설계 기록 | [8단계](docs/STEP8_DESIGN.md), [9단계](docs/STEP9_DESIGN.md), [11단계](docs/STEP11_DESIGN.md), [12단계](docs/STEP12_DESIGN.md) |
-| 샘플 README | [multi_env_demo](examples/multi_env_demo/README.md), [history_demo](examples/history_demo/README.md), [map_demo](examples/map_demo/README.md) |
+| 샘플 README | [slow_demo](examples/slow_demo/README.md), [multi_env_demo](examples/multi_env_demo/README.md), [history_demo](examples/history_demo/README.md), [status_demo](examples/status_demo/README.md), [map_demo](examples/map_demo/README.md) |

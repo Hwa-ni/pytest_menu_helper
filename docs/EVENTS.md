@@ -114,7 +114,7 @@ pytest가 `KeyboardInterrupt`를 감지한 경우 기록하며 v2는 `reason: "k
 `tests[]` 항목에는 `reason`(문자열 또는 `null`)이 있어 앱이 "확인 필요" 원인 테스트를 이유와 함께 보여 줄 수 있습니다. `status`가 `skipped`이면 단계 순서(`setup`, `call`, `teardown`)로 처음 나오는 `null`이 아닌 `skip_reason`입니다. `xfailed`·`xpassed`이면 판정에 쓴 report의 `wasxfail`이고, pytest 버전에 따라 앞에 붙는 `reason: `은 뗍니다(실측: pytest 8.3.5는 실행 중 `pytest.xfail("이유")`의 `wasxfail`이 `reason: 이유`, 8.4.2와 9.2.0은 `이유`이며 마커 `xfail(reason=...)`과 xpass는 세 버전 모두 접두어가 없습니다). 이유가 빈 문자열이면 `null`입니다. 그 밖의 `status`(엄격한 xpass로 `failed`가 된 것 포함)와 `skip_reason`이 없는 이전 이벤트는 `null`입니다. 이 키가 없는 집계 결과는 `null`과 같은 "이유 없음"으로 읽으면 됩니다.
 
 ```json
-{"state": "completed", "verdict": "failed", "args": ["examples/multi_env_demo"], "counts": {"passed": 5, "failed": 1, "...": 0}}
+{"state": "completed", "verdict": "failed", "args": ["examples/multi_env_demo"], "counts": {"passed": 3, "failed": 1, "skipped": 1, "...": 0}}
 ```
 
 불완전한 JSON 줄이나 섞인 실행, 중복 단계 등은 오류를 반환합니다. 실시간으로 쓰는 파일의 부분 줄 처리는 앱이 합니다(아래). 동시 실행은 9단계입니다.
