@@ -83,6 +83,8 @@ public struct EnvironmentChecker {
         "plugin_installed": plugin,
         "plugin_version": ver("pytest-menu-helper"),
         "prefix": os.path.realpath(sys.prefix),
+        "pip_version": ver("pip"),
+        "conda": os.path.isdir(os.path.join(sys.prefix, "conda-meta")),
     }))
     """
 

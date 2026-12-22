@@ -78,15 +78,19 @@ let stopAfter = take("--stop-after").flatMap(Double.init)
 let stopEnv = take("--stop-env")
 let maxRuns = take("--max").flatMap(Int.init)
 let envSpecs = takeAll("--env")
-// 스캐너는 작업 폴더 "/"에서 돌므로 상대 경로를 여기서 절대 경로로 바꾼다.
-let mapScript = take("--map").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path }
+/// 자식은 다른 작업 폴더에서 돌므로 상대 경로를 여기서 바꾼다(python 경로는 PATH에도 들어간다).
+/// 심볼릭 링크는 풀지 않는다. 풀면 가상환경 밖의 python이 된다.
+func absolutePath(_ path: String) -> String {
+    URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
+}
+let mapScript = take("--map").map(absolutePath)
 
 // = 뒤의 ~는 셸이 펼치지 않아 여기서 펼친다. 빠뜨리면 "~/.venvs/..."를 그대로 실행하려다 실패한다.
 var targets: [RunTarget] = []
 for spec in envSpecs {
     guard let eq = spec.firstIndex(of: "="), eq != spec.startIndex else { fail("--env 값은 이름=python경로 꼴이어야 합니다: \(spec)") }
     let name = String(spec[..<eq])
-    let python = (String(spec[spec.index(after: eq)...]) as NSString).expandingTildeInPath
+    let python = absolutePath(String(spec[spec.index(after: eq)...]))
     if targets.contains(where: { $0.envID == name }) { fail("같은 환경 이름을 두 번 줬습니다: \(name)") }
     targets.append(RunTarget(envID: name, pythonPath: python))
 }
@@ -99,6 +103,7 @@ if let s = stopEnv, !targets.contains(where: { $0.envID == s }) { fail("--stop-e
 if stopEnv != nil && stopAfter == nil { fail("--stop-env는 --stop-after와 함께 줘야 합니다.") }
 if multi && (maxRuns ?? 1) < 1 { fail("--max는 1 이상이어야 합니다.") }
 let projectPath = (args[multi ? 0 : 1] as NSString).expandingTildeInPath
+if !multi { args[0] = absolutePath(args[0]) }
 
 /// 이력의 프로젝트 id. 등록 정보 없이 돌리므로 고정 값이고, 그래서 data-dir 하나에는 프로젝트 하나만 쓴다.
 let historyProjectID = UUID(uuidString: "00000000-0000-0000-0000-00000000A11E")!

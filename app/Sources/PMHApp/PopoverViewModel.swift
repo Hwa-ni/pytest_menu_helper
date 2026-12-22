@@ -179,7 +179,7 @@ final class PopoverViewModel: ObservableObject {
 
     // MARK: 환경 추가 폼
 
-    /// 후보는 이 프로젝트의 .venv와 ~/.venvs에서 찾고(파일 존재만 확인), 이미 등록한 경로는 뺀다.
+    /// 자동으로 찾은 후보에서 이미 등록한 경로는 뺀다.
     func openAddForm(for projectID: UUID? = nil) {
         guard let id = projectID ?? state.selectedProjectID,
               let project = registry.project(id: id) else { return }

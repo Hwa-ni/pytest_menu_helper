@@ -292,7 +292,8 @@ public final class RunController {
             p.executableURL = URL(fileURLWithPath: pythonPath)
             p.arguments = ["-m", "pytest"]
             p.currentDirectoryURL = URL(fileURLWithPath: projectPath)
-            p.environment = Self.childEnvironment(envID: envID, runID: runID, eventsDir: paths.eventsDir)
+            p.environment = Self.childEnvironment(envID: envID, runID: runID, eventsDir: paths.eventsDir,
+                                                   pythonPath: pythonPath)
             p.standardInput = FileHandle.nullDevice
             // 파이프가 아니라 파일로 보낸다. 읽는 쪽이 없으면 파이프가 차서 자식이 멈춘다.
             p.standardOutput = log
@@ -323,7 +324,9 @@ public final class RunController {
     }
 
     /// 플러그인을 끄는 변수는 지운다. 사용자가 꺼 둔 채로 앱에서 실행하면 결과가 남지 않는다.
-    public static func childEnvironment(envID: String, runID: String, eventsDir: URL,
+    /// 테스트가 부르는 명령(그 환경의 console script 등)을 찾도록 python이 있는 폴더를 PATH 맨 앞에 둔다.
+    /// 심볼릭 링크를 풀면 가상환경 밖의 bin이 되므로 경로 그대로 쓴다.
+    public static func childEnvironment(envID: String, runID: String, eventsDir: URL, pythonPath: String,
                                         base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = base
         env.removeValue(forKey: "PYTEST_DISABLE_PLUGIN_AUTOLOAD")
@@ -331,6 +334,15 @@ public final class RunController {
         env["PMH_ENV_ID"] = envID
         env["PMH_RUN_ID"] = runID
         env["PYTEST_MENU_EVENTS_DIR"] = eventsDir.path
+        let bin = (pythonPath as NSString).deletingLastPathComponent
+        // ':'가 든 폴더는 PATH에 넣으면 둘로 쪼개져 엉뚱한 항목이 생긴다.
+        guard !bin.isEmpty, !bin.contains(":") else { return env }
+        var path = env["PATH"] ?? ""
+        if path.isEmpty { path = "/usr/bin:/bin:/usr/sbin:/sbin" }
+        if path.split(separator: ":", omittingEmptySubsequences: false).first.map(String.init) != bin {
+            path = "\(bin):\(path)"
+        }
+        env["PATH"] = path
         return env
     }
 

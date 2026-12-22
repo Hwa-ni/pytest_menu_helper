@@ -11,3 +11,6 @@ dist/
 
 # 11단계 데모의 상태 파일
 examples/history_demo/.demo_state
+
+# 로컬 발표 시나리오. 비공개 프로젝트 이름이 들어가므로 공개 저장소에 올리지 않는다.
+scenario/

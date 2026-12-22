@@ -305,12 +305,35 @@ private func waitUntil(_ seconds: Double = 10, _ cond: () -> Bool) async -> Bool
 
     @Test func childEnvironmentDropsDisablersAndSetsIDs() {
         let env = RunController.childEnvironment(
-            envID: "E", runID: "R", eventsDir: URL(fileURLWithPath: "/ev"),
+            envID: "E", runID: "R", eventsDir: URL(fileURLWithPath: "/ev"), pythonPath: "/v/bin/python",
             base: ["PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_MENU_DISABLE": "1", "KEEP": "v", "PMH_RUN_ID": "old"])
         #expect(env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == nil)
         #expect(env["PYTEST_MENU_DISABLE"] == nil)
         #expect(env["PMH_ENV_ID"] == "E" && env["PMH_RUN_ID"] == "R")
         #expect(env["KEEP"] == "v")
+    }
+
+    private func childPath(_ python: String, base: [String: String]) -> String? {
+        RunController.childEnvironment(envID: "E", runID: "R", eventsDir: URL(fileURLWithPath: "/ev"),
+                                       pythonPath: python, base: base)["PATH"]
+    }
+
+    @Test func childEnvironmentPrependsPythonFolderToPath() {
+        #expect(childPath("/my venv/bin/python", base: ["PATH": "/a:/b"]) == "/my venv/bin:/a:/b")
+        #expect(childPath("/v/bin/python", base: ["PATH": "/v/bin:/a"]) == "/v/bin:/a")
+        #expect(childPath("/v/bin/python", base: ["PATH": "/a:/v/bin"]) == "/v/bin:/a:/v/bin")
+        #expect(childPath("/v/bin/python", base: [:]) == "/v/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        #expect(childPath("/v/bin/python", base: ["PATH": ""]) == "/v/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        #expect(childPath("/a:b/bin/python", base: ["PATH": "/a"]) == "/a")
+    }
+
+    @Test func childEnvironmentPathDoesNotResolveSymlinks() throws {
+        let root = tempDir()
+        let bin = root.appendingPathComponent("venv/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let python = bin.appendingPathComponent("python")
+        try FileManager.default.createSymbolicLink(atPath: python.path, withDestinationPath: "/usr/bin/true")
+        #expect(childPath(python.path, base: ["PATH": "/a"]) == "\(bin.path):/a")
     }
 
     @Test func successfulRunIsAggregatedOncePerRunAndLogsToFile() async throws {

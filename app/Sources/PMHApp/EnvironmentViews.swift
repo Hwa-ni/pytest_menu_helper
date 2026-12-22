@@ -139,7 +139,7 @@ struct EnvironmentFormView: View {
             Text("환경 추가").font(.system(size: 12, weight: .semibold))
             NoteText("사용할 Python을 고르세요. 정보를 읽기만 하고 환경은 바꾸지 않습니다.")
             if form.candidates.isEmpty && form.customPath == nil {
-                Text("자동으로 찾은 Python이 없습니다(프로젝트 .venv, ~/.venvs). \"다른 파일 선택...\"으로 고르세요.")
+                Text("자동으로 찾은 Python이 없습니다(프로젝트 .venv·venv·env, ~/.venvs, conda, poetry, pipenv, virtualenvwrapper, pyenv). \"다른 파일 선택...\"으로 고르세요.")
                     .font(.caption).fixedSize(horizontal: false, vertical: true)
             } else {
                 Picker("Python", selection: Binding(get: { form.choice }, set: { model.chooseFormPython($0) })) {

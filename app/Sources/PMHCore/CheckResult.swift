@@ -40,6 +40,9 @@ public struct CheckReport: Codable, Equatable {
     public var pluginVersion: String?
     /// 다른 터미널 실행을 이 환경에 연결할 때 쓴다. 옛 검사 결과에는 없을 수 있다.
     public var prefix: String?
+    /// 설치 명령을 pip으로 낼지 정한다. 없거나 모르면 uv를 안내한다.
+    public var pipVersion: String?
+    public var conda: Bool?
 
     enum CodingKeys: String, CodingKey {
         case pythonVersion = "python_version"
@@ -48,13 +51,17 @@ public struct CheckReport: Codable, Equatable {
         case pluginInstalled = "plugin_installed"
         case pluginVersion = "plugin_version"
         case prefix
+        case pipVersion = "pip_version"
+        case conda
     }
 
     public init(pythonVersion: [Int], pytestVersion: String?, fastapiVersion: String?,
-                pluginInstalled: Bool, pluginVersion: String? = nil, prefix: String? = nil) {
+                pluginInstalled: Bool, pluginVersion: String? = nil, prefix: String? = nil,
+                pipVersion: String? = nil, conda: Bool? = nil) {
         self.pythonVersion = pythonVersion; self.pytestVersion = pytestVersion
         self.fastapiVersion = fastapiVersion; self.pluginInstalled = pluginInstalled
         self.pluginVersion = pluginVersion; self.prefix = prefix
+        self.pipVersion = pipVersion; self.conda = conda
     }
 
     public var pythonVersionText: String { pythonVersion.map(String.init).joined(separator: ".") }
